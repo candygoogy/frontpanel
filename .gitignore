@@ -1,0 +1,18 @@
+# .NET build, publish and test output
+[Bb]in/
+[Oo]bj/
+[Aa]rtifacts/
+TestResults/
+*.binlog
+
+# Local editor state
+.vs/
+.idea/
+*.suo
+*.user
+*.sln.DotSettings.user
+
+# Local working copies and OS metadata
+.claude/worktrees/
+.DS_Store
+Thumbs.db
