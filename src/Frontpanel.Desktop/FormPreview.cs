@@ -69,10 +69,7 @@ internal sealed class FormPreview : StackPanel
             if ((e.NewSize.Width >= 600) == (e.PreviousSize.Width >= 600)) return;
             ArrangePairs(e.NewSize.Width >= 600);
             if (!preview && pairs.Count > 0)
-                Dispatcher.UIThread.Post(() =>
-                {
-                    if (selected != null) boxes[selected].BringIntoView();
-                }, DispatcherPriority.Loaded);
+                Dispatcher.UIThread.Post(RevealSelection, DispatcherPriority.Loaded);
         };
         AddHandler(KeyDownEvent, OnMoveKey, RoutingStrategies.Tunnel);
     }
@@ -86,6 +83,11 @@ internal sealed class FormPreview : StackPanel
             Grid.SetRow(pair.Children[1], wide ? 0 : 1);
             Grid.SetColumn(pair.Children[1], wide ? 1 : 0);
         }
+    }
+
+    public void RevealSelection()
+    {
+        if (selected != null) boxes[selected].BringIntoView();
     }
 
     public void FocusField(string id)

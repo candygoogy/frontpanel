@@ -23,6 +23,7 @@ public sealed partial class MainWindow
             local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Frontpanel");
         Start.Configure(local);
         Execution.Connect(editor, new ToolSelection(Path.Combine(local, "executable.json")));
+        Execution.InvalidFile += id => form.FocusField(id);
         Execution.RunningChanged += active =>
         {
             Toolbar.IsEnabled = CommandBar.IsEnabled = Workspace.IsEnabled = !active;
@@ -155,13 +156,14 @@ public sealed partial class MainWindow
             savedName = Path.GetFileName(path);
             savedProject = Project;
             DocumentName.Text = savedName;
-            if (save) StatusLine.Text = "Design saved. Preview values and executable selection stay local.";
+            ToolTip.SetTip(DocumentName, savedName);
+            if (save) ShowHint("Design saved. Preview values and tool selection stay local.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or ArgumentException or NotSupportedException)
         {
             string message = (save ? "Could not save. " : "Could not open. ") + ex.Message;
             if (Start.IsVisible) Start.ShowError(message);
-            else StatusLine.Text = message;
+            else ShowHint(message, error: true);
         }
         finally { Start.IsEnabled = Toolbar.IsEnabled = CommandBar.IsEnabled = Workspace.IsEnabled = Execution.IsEnabled = true; }
     }

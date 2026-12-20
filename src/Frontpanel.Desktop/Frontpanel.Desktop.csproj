@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <ApplicationIcon>Assets/Frontpanel.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />
@@ -11,6 +12,7 @@
     <ProjectReference Include="../Frontpanel.Runtime/Frontpanel.Runtime.csproj" />
     <EmbeddedResource Include="../../samples/video-compressor.frontpanel.json" LogicalName="VideoCompressor" />
     <AvaloniaResource Include="Assets/*.ttf" />
+    <AvaloniaResource Include="Assets/Frontpanel.ico" />
     <None Update="Assets/OFL.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -10,6 +10,7 @@ namespace GeneratedApp;
 public sealed partial class MainWindow : Window
 {
     private readonly FormViewModel model = new();
+    private readonly Dictionary<string, TextBox> files = new();
     private bool closeAfterRun;
 
     public MainWindow()
@@ -28,6 +29,12 @@ public sealed partial class MainWindow : Window
         if (string.IsNullOrEmpty(local) || !Path.IsPathFullyQualified(local))
             local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Frontpanel");
         Execution.Connect(model, new ToolSelection(Path.Combine(local, "Apps", "__KEY__", "executable.json")));
+        Execution.InvalidFile += id =>
+        {
+            if (!files.TryGetValue(id, out var input)) return;
+            input.Focus();
+            input.BringIntoView();
+        };
         Execution.RunningChanged += active =>
         {
             Form.IsEnabled = !active;
@@ -64,8 +71,9 @@ __WIRE__
         Execution.Refresh();
     }
 
-    private void ConnectFile(TextBox text, Button browse, string label, bool output)
+    private void ConnectFile(string id, TextBox text, Button browse, string label, bool output)
     {
+        files.Add(id, text);
         FormControls.ConnectPath(text, browse, label, output);
         void Choose(string path)
         {

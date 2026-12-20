@@ -16,7 +16,8 @@
 __ROWS__
       </StackPanel>
     </ScrollViewer>
-    <TextBlock Grid.Row="2" x:Name="Message" TextWrapping="Wrap" Margin="24,10" FontSize="13"/>
+    <TextBlock Grid.Row="2" x:Name="Message" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+               Foreground="{DynamicResource DangerInk}" Margin="24,10" FontSize="13"/>
     <local:RunPanel Grid.Row="3" x:Name="Execution"/>
   </Grid>
 </Window>

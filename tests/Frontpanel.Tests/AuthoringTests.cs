@@ -103,14 +103,18 @@ public sealed class AuthoringTests
         editor.SetValue("input", Input);
         editor.SetValue("output", Output);
         Assert.IsNotNull(runs.ValidationError());
+        Assert.AreEqual(RunStatus.FailedToStart, (await runs.RunAsync())!.Status);
+        Assert.AreEqual("input", runs.InvalidField);
         File.WriteAllText(Input, "");
         File.WriteAllText(Output, "keep");
         Assert.IsNotNull(runs.ValidationError());
         Assert.AreEqual(RunStatus.FailedToStart, (await runs.RunAsync())!.Status);
+        Assert.AreEqual("output", runs.InvalidField);
         Assert.AreEqual("keep", await File.ReadAllTextAsync(Output));
         editor.SetValue("output", Output + ".new");
         editor.SetValue("quality", "28");
         var result = await runs.RunAsync();
+        Assert.IsNull(runs.InvalidField);
         Assert.AreEqual(RunStatus.Succeeded, result!.Status, result.Error);
         var received = JsonSerializer.Deserialize<string[]>(string.Concat(result.Output.Select(c => c.Text)));
         CollectionAssert.AreEqual(new[] { "-i", Input, "-c:v", "libx264", "-crf", "28", "-preset", "medium", Output + ".new" }, received);

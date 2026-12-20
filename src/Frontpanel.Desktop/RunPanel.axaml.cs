@@ -1,5 +1,9 @@
 using System.Diagnostics;
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Frontpanel.Core;
@@ -15,18 +19,48 @@ public sealed partial class RunPanel : UserControl
     private ToolSelection tools = null!;
     private RunSource editor = null!;
     private int generation;
+    private string latest = "";
+    private bool following = true;
+    private bool copying;
+    private static readonly FontFamily Mono = new("Consolas");
     private const int DisplayLimit = 16_384;
     public event Action<bool>? RunningChanged;
+    public event Action<string>? InvalidFile;
     public bool IsRunning => runs.IsRunning;
 
     public RunPanel()
     {
         InitializeComponent();
+        SizeChanged += (_, e) =>
+        {
+            bool compact = e.NewSize.Width < 620;
+            Grid.SetRow(CommandScroll, compact ? 1 : 0);
+            Grid.SetColumn(CommandScroll, compact ? 0 : 1);
+            Grid.SetColumnSpan(CommandScroll, compact ? 4 : 1);
+            CommandScroll.Margin = compact ? new Thickness(0, 7, 0, 0) : default;
+            CommandScroll.MaxHeight = Resolved.LineHeight * (compact ? 2 : 3);
+            Drawer.Height = compact ? 132 : 174;
+        };
         ChooseTool.Click += (_, _) => SelectTool();
         RunButton.Click += (_, _) => Start();
         StopButton.Click += (_, _) => Stop();
         ToggleOutput.Click += (_, _) => ShowOutput(!Drawer.IsVisible);
+        CopyOutput.Click += (_, _) => CopyLog();
+        ClearOutput.Click += (_, _) => ResetOutput(visible: true);
+        JumpToEnd.Click += (_, _) => Follow(true);
+        OutputScroll.ScrollChanged += (_, e) =>
+        {
+            if (!Drawer.IsVisible) return;
+            if (e.ExtentDelta.Y != 0 || e.ViewportDelta.Y != 0)
+            {
+                if (following) OutputScroll.ScrollToEnd();
+                return;
+            }
+            if (e.OffsetDelta.Y == 0) return;
+            Follow(OutputScroll.Offset.Y >= OutputScroll.ScrollBarMaximum.Y - 1);
+        };
         timer.Tick += (_, _) => UpdateTime();
+        ResetOutput();
     }
 
     public void Connect(RunSource session, ToolSelection selection)
@@ -40,8 +74,10 @@ public sealed partial class RunPanel : UserControl
     public void Refresh()
     {
         var path = runs.Executable;
-        ChooseTool.Content = path == null ? "Choose tool" : "Change tool";
-        Resolved.Text = path == null ? $"Select a trusted executable for {editor.Design.Tool}."
+        ToolAction.Text = path == null ? "Choose tool" : "Change tool";
+        AutomationProperties.SetName(ChooseTool, ToolAction.Text);
+        Resolved.FontFamily = path == null ? FontFamily : Mono;
+        Resolved.Text = path == null ? $"Choose a trusted executable for {editor.Design.Tool}."
             : editor.Preview is { } preview ? CommandLine.Format(new(path, preview.Arguments)) : path;
         ToolTip.SetTip(Resolved, Resolved.Text);
         RunButton.IsEnabled = path != null && editor.Preview != null && editor.CanUseDesign && !IsRunning;
@@ -64,8 +100,9 @@ public sealed partial class RunPanel : UserControl
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             ResetOutput();
-            Outcome.Text = "Could not select the tool";
-            Output.Text = ex.Message;
+            SetOutcome("Could not select the tool", RunStatus.FailedToStart);
+            ShowLog(ex.Message);
+            ClearOutput.IsEnabled = true;
             ShowOutput(true);
         }
     }
@@ -73,15 +110,65 @@ public sealed partial class RunPanel : UserControl
     private void ShowOutput(bool visible)
     {
         Drawer.IsVisible = visible;
-        ToggleOutput.Content = visible ? "Hide output" : "Output";
+        ToggleOutput.Classes.Set("open", visible);
+        Chevron.Data = Geometry.Parse(visible ? "M4 7L9 12L14 7" : "M4 11L9 6L14 11");
+        string action = visible ? "Hide output" : "Show output";
+        AutomationProperties.SetName(ToggleOutput, action);
+        ToolTip.SetTip(ToggleOutput, action);
+        if (visible && following) OutputScroll.ScrollToEnd();
     }
 
-    public void ResetOutput()
+    public void ResetOutput(bool visible = false)
     {
         generation++;
-        Output.Text = Elapsed.Text = Limit.Text = "";
-        Outcome.Text = "No runs yet";
-        ShowOutput(false);
+        latest = Output.Text = Elapsed.Text = Limit.Text = "";
+        Limit.IsVisible = CopyOutput.IsEnabled = ClearOutput.IsEnabled = JumpToEnd.IsVisible = false;
+        following = EmptyOutput.IsVisible = true;
+        EmptyOutput.Text = "Run a command to see its output here.";
+        SetOutcome("No runs yet");
+        ShowOutput(visible);
+    }
+
+    private void SetOutcome(string text, RunStatus? status = null)
+    {
+        Outcome.Text = text;
+        ToolTip.SetTip(Outcome, text);
+        Outcome.Classes.Set("success", status == RunStatus.Succeeded);
+        Outcome.Classes.Set("failure", status is RunStatus.FailedToStart or RunStatus.ExitedWithError);
+    }
+
+    private async void CopyLog()
+    {
+        if (copying || string.IsNullOrEmpty(Output.Text)) return;
+        copying = true;
+        var original = CopyIcon.Data;
+        CopyOutput.IsEnabled = false;
+        try
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard == null) throw new InvalidOperationException();
+            await clipboard.SetTextAsync(Output.Text!);
+            CopyIcon.Data = Geometry.Parse("M2 9L7 14L16 4");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or IOException
+            or System.Runtime.InteropServices.ExternalException)
+        {
+            CopyIcon.Data = Geometry.Parse("M4 4L14 14 M14 4L4 14");
+            ToolTip.SetTip(CopyOutput, "Clipboard unavailable. Select the text to copy it.");
+        }
+        await Task.Delay(1300);
+        copying = false;
+        CopyIcon.Data = original;
+        ToolTip.SetTip(CopyOutput, "Copy displayed output");
+        CopyOutput.IsEnabled = !string.IsNullOrEmpty(Output.Text);
+    }
+
+    private void Follow(bool enabled)
+    {
+        if (following == enabled) return;
+        following = enabled;
+        JumpToEnd.IsVisible = !enabled;
+        if (enabled) DisplayLatest();
     }
 
     private static string Format(OutputChunk chunk) =>
@@ -94,9 +181,18 @@ public sealed partial class RunPanel : UserControl
             int start = log.Length - DisplayLimit;
             if (char.IsLowSurrogate(log[start])) start++;
             log = log[start..];
-            Limit.Text = "Showing latest output";
+            Limit.Text = "Showing the last 16K characters of captured output.";
+            Limit.IsVisible = true;
         }
-        Output.Text = log;
+        latest = log;
+        if (following) DisplayLatest();
+    }
+
+    private void DisplayLatest()
+    {
+        Output.Text = latest;
+        EmptyOutput.IsVisible = latest.Length == 0;
+        CopyOutput.IsEnabled = !copying && latest.Length > 0;
         OutputScroll.ScrollToEnd();
     }
 
@@ -106,7 +202,7 @@ public sealed partial class RunPanel : UserControl
     public void Stop()
     {
         if (!IsRunning) return;
-        Outcome.Text = "Stopping…";
+        SetOutcome("Stopping…");
         StopButton.IsEnabled = false;
         runs.Stop();
     }
@@ -114,13 +210,13 @@ public sealed partial class RunPanel : UserControl
     private async void Start()
     {
         if (IsRunning) return;
-        ResetOutput();
+        ResetOutput(visible: true);
         int run = generation;
-        ShowOutput(true);
         StopButton.IsEnabled = true;
         StopButton.IsVisible = Busy.IsVisible = true;
         RunButton.IsVisible = ChooseTool.IsEnabled = false;
-        Outcome.Text = "Running";
+        EmptyOutput.Text = "Waiting for output…";
+        SetOutcome("Running");
         clock.Restart();
         timer.Start();
         RunningChanged?.Invoke(true);
@@ -128,38 +224,46 @@ public sealed partial class RunPanel : UserControl
         {
             var progress = new Progress<OutputChunk>(chunk =>
             {
-                if (generation == run) ShowLog(Output.Text + Format(chunk));
+                if (generation == run) ShowLog(latest + Format(chunk));
             });
             var result = await runs.RunAsync(progress);
             if (result == null) return;
             generation++;
             // A short-lived process may finish before the UI dispatcher delivers its progress.
             var log = string.Concat(result.Output.Select(Format));
-            ShowLog(result.Error == null ? log : log + Environment.NewLine + result.Error);
-            Outcome.Text = result.Status switch
+            ShowLog(result.Error == null ? log : log.Length == 0 ? result.Error : log + Environment.NewLine + result.Error);
+            SetOutcome(result.Status switch
             {
                 RunStatus.Succeeded => "Succeeded · Exit 0",
                 RunStatus.Cancelled => "Cancelled",
-                RunStatus.FailedToStart => "Could not start",
+                RunStatus.FailedToStart => runs.InvalidField != null ? "Check file" : "Could not start",
                 _ => $"Failed · Exit {result.ExitCode}"
-            };
-            if (result.Truncated) Limit.Text = result.Error == null ? "Truncated at 1 MiB · Showing tail" : "Output incomplete";
+            }, result.Status);
+            if (result.Truncated)
+            {
+                Limit.Text = result.Error == null ? "Capture stopped at 1 MiB. Showing the end of the captured text." : "Output incomplete.";
+                Limit.IsVisible = true;
+            }
             if (result.Status != RunStatus.Succeeded) ShowOutput(true);
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
-            Outcome.Text = "Run failed";
-            Output.Text = ex.Message;
+            SetOutcome("Run failed", RunStatus.FailedToStart);
+            ShowLog(ex.Message);
+            ShowOutput(true);
         }
         finally
         {
             clock.Stop();
             timer.Stop();
             UpdateTime();
+            EmptyOutput.Text = "No output was written.";
+            ClearOutput.IsEnabled = true;
             Busy.IsVisible = StopButton.IsVisible = false;
             RunButton.IsVisible = ChooseTool.IsEnabled = true;
             Refresh();
             RunningChanged?.Invoke(false);
+            if (runs.InvalidField is { } id) InvalidFile?.Invoke(id);
         }
     }
 }

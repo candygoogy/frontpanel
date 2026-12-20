@@ -2,8 +2,14 @@
         xmlns:local="using:Frontpanel.Desktop"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Frontpanel.Desktop.MainWindow"
+        Icon="/Assets/Frontpanel.ico"
         Title="Frontpanel Studio" Width="1320" Height="840" MinWidth="840" MinHeight="590"
         WindowStartupLocation="CenterScreen">
+  <Window.Styles>
+    <Style Selector="TextBlock#StatusLine.error">
+      <Setter Property="Foreground" Value="{DynamicResource DangerInk}"/>
+    </Style>
+  </Window.Styles>
   <Panel>
     <local:StartScreen x:Name="Start"/>
     <Grid x:Name="Designer" IsVisible="False" RowDefinitions="Auto,Auto,*,Auto,Auto">
@@ -162,7 +168,7 @@
       </Grid>
       <Border Grid.Row="3" Padding="18,6" BorderBrush="{DynamicResource PanelLine}" BorderThickness="0,1,0,0">
         <Grid ColumnDefinitions="*,Auto">
-          <TextBlock x:Name="StatusLine" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" FontSize="13" VerticalAlignment="Center"/>
+          <TextBlock x:Name="StatusLine" Classes="note" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
           <TextBlock Grid.Column="1" x:Name="DocumentName" MaxWidth="220" TextTrimming="CharacterEllipsis" Foreground="#aab5c2" FontSize="13" Margin="12,0,0,0"/>
         </Grid>
       </Border>

@@ -279,7 +279,7 @@ public static class ProjectEmitter
             };
             foreach (var line in connect.ReplaceLineEndings("\n").Split('\n')) code.AppendLine("        " + line);
             if (kind is "openFile" or "saveFile")
-                code.AppendLine($"        ConnectFile(Input{n}, Browse{n}, Label{n}.Text!, {(kind == "saveFile" ? "true" : "false")});");
+                code.AppendLine($"        ConnectFile(model.Design.Fields[{i}].Id, Input{n}, Browse{n}, Label{n}.Text!, {(kind == "saveFile" ? "true" : "false")});");
             code.AppendLine();
         }
         return code.ToString().TrimEnd();

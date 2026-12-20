@@ -117,14 +117,23 @@ public sealed partial class StartScreen : UserControl
         RecentFiles.Children.Clear();
         foreach (var path in ReadRecent())
         {
-            var content = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,3*"), ColumnSpacing = 18 };
-            var file = new TextBlock { Text = Path.GetFileName(path), TextTrimming = TextTrimming.CharacterEllipsis };
+            var content = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,2*,3*,Auto"), ColumnSpacing = 12 };
+            content.Children.Add(new Avalonia.Controls.Shapes.Path
+            {
+                Classes = { "glyph" }, Data = Geometry.Parse("M3 1H10L15 6V17H3Z M10 1V6H15 M6 10H12 M6 13H10")
+            });
+            var file = new TextBlock { Text = Path.GetFileName(path), TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.Medium };
             var folder = new TextBlock { Text = Path.GetDirectoryName(path), Classes = { "muted" },
                 TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-            Grid.SetColumn(folder, 1);
+            var arrow = new Avalonia.Controls.Shapes.Path { Classes = { "glyph" }, Data = Geometry.Parse("M7 4L12 9L7 14") };
+            Grid.SetColumn(file, 1);
+            Grid.SetColumn(folder, 2);
+            Grid.SetColumn(arrow, 3);
             content.Children.Add(file);
             content.Children.Add(folder);
-            var button = new Button { Content = content, HorizontalAlignment = HorizontalAlignment.Stretch,
+            content.Children.Add(arrow);
+            var button = new Button { Content = content, Classes = { "recent" }, HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch };
             ToolTip.SetTip(button, path);
             Avalonia.Automation.AutomationProperties.SetName(button, path);

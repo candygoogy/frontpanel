@@ -2,6 +2,8 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="LogFill">#f6f8fc</SolidColorBrush>
+      <SolidColorBrush x:Key="AccentHover">#2946cf</SolidColorBrush>
       <SolidColorBrush x:Key="Surface">White</SolidColorBrush>
       <SolidColorBrush x:Key="SegmentFill">#edf1ff</SolidColorBrush>
       <SolidColorBrush x:Key="SegmentLine">#c4d0ff</SolidColorBrush>
@@ -25,6 +27,8 @@
       <Color x:Key="SystemAccentColor">#3855e5</Color>
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="LogFill">#101317</SolidColorBrush>
+      <SolidColorBrush x:Key="AccentHover">#9df2d7</SolidColorBrush>
       <SolidColorBrush x:Key="Surface">#20252b</SolidColorBrush>
       <SolidColorBrush x:Key="SegmentFill">#204139</SolidColorBrush>
       <SolidColorBrush x:Key="SegmentLine">#35685b</SolidColorBrush>

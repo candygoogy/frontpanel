@@ -39,15 +39,20 @@ public sealed class RunSession
 
     public bool IsRunning => active != null;
     public string? Executable => tools.Resolve(editor.Tool);
+    public string? InvalidField { get; private set; }
 
-    public string? ValidationError()
+    public string? ValidationError() => ValidationError(out _);
+
+    private string? ValidationError(out string? fieldId)
     {
+        fieldId = null;
         if (!editor.CanUseDesign) return "Resolve or discard the command draft first.";
         if (editor.Preview == null) return editor.InputError ?? "Complete the form first.";
         if (!File.Exists(Executable)) return "Choose a trusted executable before running.";
         var destinations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var field in editor.Design.Fields)
         {
+            fieldId = field.Id;
             var value = editor.Value(field.Id);
             if (field.Kind == "openFile" && !File.Exists(value))
                 return $"Select an existing file for {field.Label}.";
@@ -66,13 +71,16 @@ public sealed class RunSession
                 return $"Invalid output path for {field.Label}.";
             }
         }
+        fieldId = null;
         return null;
     }
 
     public async Task<RunResult?> RunAsync(IProgress<OutputChunk>? progress = null)
     {
         if (IsRunning) return null;
-        if (ValidationError() is { } problem)
+        var problem = ValidationError(out var fieldId);
+        InvalidField = fieldId;
+        if (problem != null)
             return new RunResult(RunStatus.FailedToStart, null, [], false, problem);
         using var cancellation = new CancellationTokenSource();
         active = cancellation;

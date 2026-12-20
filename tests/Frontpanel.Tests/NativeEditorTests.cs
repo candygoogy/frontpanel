@@ -104,6 +104,29 @@ public sealed class NativeEditorTests
     }, start: true);
 
     [TestMethod]
+    public Task StartActionsFitAtMinimumSizeAndOpenExample() => InStudio(window =>
+    {
+        window.Width = window.MinWidth;
+        window.Height = window.MinHeight;
+        Layout(window);
+        var start = Find<StartScreen>(window, "Start");
+        var command = start.FindControl<Border>("CommandBox")!;
+        var example = start.FindControl<Button>("TryExample")!;
+        var import = start.FindControl<Button>("ImportCommand")!;
+        Assert.IsTrue(command.Bounds.Right < example.Bounds.Left);
+        Assert.IsTrue(import.TranslatePoint(new Point(import.Bounds.Width, 0), command)!.Value.X < command.Bounds.Width);
+        Assert.IsTrue(start.FindControl<TextBox>("CommandInput")!.IsFocused);
+        var top = Center(command, window).Y;
+        start.FindControl<TextBox>("CommandInput")!.Text = "ffmpeg -i input.mp4 output.mp4";
+        Layout(window);
+        Assert.AreEqual(top, Center(command, window).Y, 1);
+        Click(window, example);
+        Assert.IsFalse(start.IsVisible);
+        Assert.AreEqual("Video Compressor", Find<TextBlock>(window, "AppTitle").Text);
+        Assert.IsFalse(Find<RunPanel>(window, "Execution").IsRunning);
+    }, start: true);
+
+    [TestMethod]
     public async Task RecentDesignsIgnoreMissingFilesUntilChosenAndCanBeCleared()
     {
         var folder = Directory.CreateTempSubdirectory("frontpanel history ");
@@ -406,6 +429,85 @@ public sealed class NativeEditorTests
         Layout(window);
         Assert.IsTrue(Token(window, 1).Classes.Contains("active"));
         Assert.IsTrue(Token(window, 1).Classes.Contains("bound"));
+    });
+
+    [TestMethod]
+    public Task RunBarStaysPutAndExplainsEmptyOutput() => InStudio(window =>
+    {
+        var bar = Find<RunPanel>(window, "Execution");
+        var toggle = bar.FindControl<Button>("ToggleOutput")!;
+        var before = Center(toggle, window);
+        Click(window, toggle);
+        Assert.AreEqual(before.X, Center(toggle, window).X, 0.01);
+        Assert.AreEqual(before.Y, Center(toggle, window).Y, 0.01);
+        Assert.IsTrue(bar.FindControl<TextBlock>("EmptyOutput")!.IsVisible);
+        Assert.IsFalse(bar.FindControl<Button>("CopyOutput")!.IsEnabled);
+        Assert.IsFalse(bar.FindControl<Button>("ClearOutput")!.IsEnabled);
+        Click(window, toggle);
+        Assert.IsFalse(bar.FindControl<Border>("Drawer")!.IsVisible);
+    });
+
+    [TestMethod]
+    public Task RunDrawerKeepsResultsUntilClearedAndSurfacesFailure() => InStudio(_ =>
+    {
+        var root = Directory.CreateTempSubdirectory("frontpanel-run-");
+        var panel = new RunPanel();
+        var window = new Window { Content = panel, Width = 480, Height = 360 };
+        try
+        {
+            var editor = new EditorSession();
+            editor.Import("probe hello " + string.Join(" ", Enumerable.Repeat("record", 240)));
+            var tools = new ToolSelection(Path.Combine(root.FullName, "tool.json"));
+            tools.Select(editor.Tool, ProcessRunnerTests.ProbePath);
+            panel.Connect(editor, tools);
+            panel.Refresh();
+            window.Show();
+            Layout(window);
+            Button Button(string id) => panel.FindControl<Button>(id)!;
+            var output = panel.FindControl<SelectableTextBlock>("Output")!;
+            var outcome = panel.FindControl<TextBlock>("Outcome")!;
+            void Run()
+            {
+                Click(window, Button("RunButton"));
+                Assert.IsTrue(SpinWait.SpinUntil(() =>
+                {
+                    Layout(window);
+                    return Button("RunButton").IsVisible;
+                }, TimeSpan.FromSeconds(5)));
+            }
+            Run();
+            Assert.AreEqual("Succeeded · Exit 0", outcome.Text);
+            Assert.Contains("hello", output.Text!);
+            Assert.IsTrue(Button("CopyOutput").IsEnabled);
+            var scroll = panel.FindControl<ScrollViewer>("OutputScroll")!;
+            Layout(window);
+            Assert.IsTrue(scroll.ScrollBarMaximum.Y > 0);
+            Assert.AreEqual(scroll.ScrollBarMaximum.Y, scroll.Offset.Y, 1);
+            scroll.Offset = default;
+            Layout(window);
+            Assert.IsTrue(Button("JumpToEnd").IsVisible);
+            Click(window, Button("JumpToEnd"));
+            Assert.AreEqual(scroll.ScrollBarMaximum.Y, scroll.Offset.Y, 1);
+            Assert.IsFalse(Button("JumpToEnd").IsVisible);
+            Click(window, Button("ToggleOutput"));
+            Click(window, Button("ToggleOutput"));
+            Assert.Contains("hello", output.Text!);
+            Click(window, Button("ClearOutput"));
+            Assert.IsTrue(string.IsNullOrEmpty(output.Text));
+            Assert.AreEqual("No runs yet", outcome.Text);
+            editor.Import("probe --probe-exit");
+            panel.Refresh();
+            Run();
+            Assert.AreEqual("Failed · Exit 7", outcome.Text);
+            Assert.IsTrue(panel.FindControl<TextBlock>("EmptyOutput")!.IsVisible);
+            Assert.IsFalse(Button("CopyOutput").IsEnabled);
+            Assert.IsTrue(Button("ClearOutput").IsEnabled);
+        }
+        finally
+        {
+            window.Close();
+            root.Delete(recursive: true);
+        }
     });
 
     [TestMethod]

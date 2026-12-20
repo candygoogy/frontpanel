@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Frontpanel.Core;
 
 namespace Frontpanel.Desktop;
@@ -58,6 +59,14 @@ public sealed partial class MainWindow : Window
             UpdateSidebar();
         };
         SizeChanged += (_, _) => UpdateSidebar();
+        CanvasScroll.SizeChanged += (_, e) =>
+        {
+            if (e.NewSize.Height >= e.PreviousSize.Height) return;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!preview && Designer.IsVisible) form.RevealSelection();
+            }, DispatcherPriority.Loaded);
+        };
         Frame.SizeChanged += (_, e) =>
         {
             FormSize.Text = $"{Math.Round(e.NewSize.Width - 2)} px";
@@ -185,7 +194,7 @@ public sealed partial class MainWindow : Window
         form.SelectToken += Select;
         form.HoverField += HighlightRelated;
         form.ValuesChanged += RefreshValues;
-        form.Error += message => StatusLine.Text = message;
+        form.Error += message => ShowHint(message, error: true);
         form.Moved += AfterMove;
         PreviewHost.Content = form;
     }
@@ -258,9 +267,18 @@ public sealed partial class MainWindow : Window
         ExportButton.IsEnabled = JsonButton.IsEnabled = SaveButton.IsEnabled = editor.CanUseDesign;
         Execution.Refresh();
         DocumentName.Text = Project == savedProject ? savedName : "Unsaved design";
-        StatusLine.Text = editor.InputError ?? (preview ? "Preview values stay in this session. Save includes the design and explicit defaults." :
-            Project.Fields.Length == 0 ? "Select an argument and choose a control in the inspector."
-            : "Drag the handle to move a field. Alt + ↑ / ↓ reorders, Alt + ← / → splits or pairs.");
+        ToolTip.SetTip(DocumentName, DocumentName.Text);
+        if (editor.InputError is { } error) ShowHint(error, error: true);
+        else if (preview) ShowHint("Preview values stay local. Save includes only the design and explicit defaults.");
+        else if (SelectedId == null) ShowHint("Choose a control in the inspector to turn this argument into a field.");
+        else ShowHint("Drag to move a field. Alt + ↑ / ↓ reorders. Alt + ← / → splits or pairs.");
+    }
+
+    private void ShowHint(string message, bool error = false)
+    {
+        StatusLine.Text = message;
+        StatusLine.Classes.Set("error", error);
+        ToolTip.SetTip(StatusLine, message);
     }
 
     private void Select(int index)

@@ -1,32 +1,120 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Frontpanel.Desktop.RunPanel">
-  <Border Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource PanelLine}" BorderThickness="0,1,0,0">
-    <StackPanel>
-      <Grid Margin="18,9" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
-        <Button x:Name="ChooseTool" Content="Choose tool" ToolTip.Tip="Select a trusted local executable"/>
-        <ScrollViewer Grid.Column="1" VerticalAlignment="Center" MaxHeight="60" HorizontalScrollBarVisibility="Disabled">
-          <SelectableTextBlock x:Name="Resolved" FontFamily="Consolas" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+  <UserControl.Styles>
+    <Style Selector="Button">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="MinHeight" Value="34"/>
+      <Setter Property="Padding" Value="10,4"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.action">
+      <Setter Property="MinHeight" Value="28"/>
+      <Setter Property="Width" Value="30"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="Path">
+      <Setter Property="Width" Value="18"/>
+      <Setter Property="Height" Value="18"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Stroke" Value="{DynamicResource Muted}"/>
+      <Setter Property="StrokeThickness" Value="1.5"/>
+      <Setter Property="StrokeJoin" Value="Round"/>
+      <Setter Property="StrokeLineCap" Value="Round"/>
+    </Style>
+    <Style Selector="Button:disabled Path">
+      <Setter Property="Opacity" Value="0.4"/>
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentHover}"/>
+      <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+    </Style>
+    <Style Selector="Button.open">
+      <Setter Property="Background" Value="{DynamicResource SegmentFill}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AccentInk}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource SegmentLine}"/>
+    </Style>
+    <Style Selector="Button.open Path">
+      <Setter Property="Stroke" Value="{DynamicResource AccentInk}"/>
+    </Style>
+    <Style Selector="TextBlock.success">
+      <Setter Property="Foreground" Value="{DynamicResource AccentInk}"/>
+    </Style>
+    <Style Selector="TextBlock.failure">
+      <Setter Property="Foreground" Value="{DynamicResource DangerInk}"/>
+    </Style>
+  </UserControl.Styles>
+  <StackPanel Background="{DynamicResource PanelFill}">
+    <Border x:Name="Drawer" IsVisible="False" BorderBrush="{DynamicResource PanelLine}" BorderThickness="0,1,0,0"
+            Background="{DynamicResource LogFill}" Height="174">
+      <Grid RowDefinitions="Auto,Auto,*,Auto">
+        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource PanelLine}" BorderThickness="0,0,0,1" Padding="18,5,12,5">
+          <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="10">
+            <Path Data="M2 4L7 9L2 14 M9 14H16"/>
+            <TextBlock Grid.Column="1" Text="Output" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="2" x:Name="Outcome" FontSize="13" Text="No runs yet" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" Margin="6,0,0,0"/>
+            <TextBlock Grid.Column="3" x:Name="Elapsed" FontFamily="Consolas" FontSize="13" VerticalAlignment="Center"
+                       Foreground="{DynamicResource Muted}"/>
+            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2">
+              <Button x:Name="JumpToEnd" Classes="action" ToolTip.Tip="Jump to latest output" AutomationProperties.Name="Jump to latest output" IsVisible="False">
+                <Path Data="M9 2V12 M4 7L9 12L14 7 M3 16H15"/>
+              </Button>
+              <Button x:Name="CopyOutput" Classes="action" ToolTip.Tip="Copy displayed output" AutomationProperties.Name="Copy displayed output" IsEnabled="False">
+                <Path x:Name="CopyIcon" Data="M6 6H16V16H6Z M3 12H2V2H12V3"/>
+              </Button>
+              <Button x:Name="ClearOutput" Classes="action" ToolTip.Tip="Clear output" AutomationProperties.Name="Clear output" IsEnabled="False">
+                <Path Data="M2 5H16 M4 5L5 16H13L14 5 M6 5V2H12V5 M7.5 8V13 M10.5 8V13"/>
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Border>
+        <ProgressBar Grid.Row="1" x:Name="Busy" Height="2" IsVisible="False" IsIndeterminate="True"/>
+        <ScrollViewer Grid.Row="2" x:Name="OutputScroll" HorizontalScrollBarVisibility="Disabled" Margin="18,8,8,8">
+          <Grid>
+            <TextBlock x:Name="EmptyOutput" Classes="note" Text="Run a command to see its output here." TextWrapping="Wrap"/>
+            <SelectableTextBlock x:Name="Output" TextWrapping="Wrap" FontFamily="Consolas" FontSize="13"
+                                 Foreground="{DynamicResource Ink}"/>
+          </Grid>
         </ScrollViewer>
-        <Button Grid.Column="2" x:Name="ToggleOutput" Classes="flat" Content="Output"/>
-        <Grid Grid.Column="3">
-          <Button x:Name="RunButton" Content="Run" Classes="primary" Width="92"/>
-          <Button x:Name="StopButton" Content="Stop" IsVisible="False" Width="92" Foreground="{DynamicResource DangerInk}"/>
+        <TextBlock x:Name="Limit" Grid.Row="3" Classes="note" IsVisible="False" Margin="18,3,18,6" TextWrapping="Wrap"/>
+      </Grid>
+    </Border>
+    <Border BorderBrush="{DynamicResource PanelLine}" BorderThickness="0,1,0,0" Padding="16,8">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10">
+        <Button x:Name="ChooseTool" ToolTip.Tip="Select a trusted local executable">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <Path Data="M1 15V3H7L9 6H15V8 M3 8H17L15 15H1Z"/>
+            <TextBlock x:Name="ToolAction" Text="Choose tool" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        <ScrollViewer Grid.Column="1" x:Name="CommandScroll" VerticalAlignment="Center" HorizontalScrollBarVisibility="Disabled">
+          <SelectableTextBlock x:Name="Resolved" FontSize="13" LineHeight="17" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+        </ScrollViewer>
+        <Button Grid.Column="2" x:Name="ToggleOutput" Classes="flat" Width="94">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="Output" VerticalAlignment="Center"/>
+            <Path x:Name="Chevron" Data="M4 11L9 6L14 11"/>
+          </StackPanel>
+        </Button>
+        <Grid Grid.Column="3" Width="90">
+          <Button x:Name="RunButton" Classes="primary" HorizontalAlignment="Stretch" AutomationProperties.Name="Run">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <Path Data="M5 3L15 9L5 15Z" Stroke="{DynamicResource OnAccent}" Fill="{DynamicResource OnAccent}"/>
+              <TextBlock Text="Run" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+          <Button x:Name="StopButton" IsVisible="False" HorizontalAlignment="Stretch" AutomationProperties.Name="Stop" Foreground="{DynamicResource DangerInk}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <Path Data="M4 4H14V14H4Z" Stroke="{DynamicResource DangerInk}" Fill="{DynamicResource DangerInk}"/>
+              <TextBlock Text="Stop" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
         </Grid>
       </Grid>
-      <Border x:Name="Drawer" IsVisible="False" Background="#101317" Padding="18,10,18,12">
-        <Grid RowDefinitions="Auto,Auto,*" Height="155" RowSpacing="6">
-          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="18">
-            <TextBlock x:Name="Outcome" Foreground="#f3f6ff" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Text="No runs yet"/>
-            <TextBlock Grid.Column="1" x:Name="Limit" Foreground="#ffcd84" FontSize="13"/>
-            <TextBlock Grid.Column="2" x:Name="Elapsed" FontFamily="Consolas" Foreground="#c4ccdd"/>
-          </Grid>
-          <ProgressBar Grid.Row="1" x:Name="Busy" Height="2" IsVisible="False" IsIndeterminate="True"/>
-          <ScrollViewer Grid.Row="2" x:Name="OutputScroll" HorizontalScrollBarVisibility="Disabled">
-            <SelectableTextBlock x:Name="Output" TextWrapping="Wrap" FontFamily="Consolas" FontSize="13" Foreground="#cdd7ef"/>
-          </ScrollViewer>
-        </Grid>
-      </Border>
-    </StackPanel>
-  </Border>
+    </Border>
+  </StackPanel>
 </UserControl>
