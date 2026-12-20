@@ -9,5 +9,7 @@
     <PackageReference Include="MSTest.TestAdapter" />
     <PackageReference Include="MSTest.TestFramework" />
     <ProjectReference Include="../../src/Frontpanel.Core/Frontpanel.Core.csproj" />
+    <ProjectReference Include="../../src/Frontpanel.Runtime/Frontpanel.Runtime.csproj" />
+    <ProjectReference Include="../ArgProbe/ArgProbe.csproj" />
   </ItemGroup>
 </Project>
