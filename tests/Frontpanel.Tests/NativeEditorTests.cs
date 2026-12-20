@@ -150,7 +150,24 @@ public sealed class NativeEditorTests
         var review = Find<TextBox>(dialog, "Review").Text!;
         Assert.IsTrue(review.Contains("-crf") && review.Contains("23") && review.Contains("libx265"));
         Assert.IsFalse(review.Contains("private-session-path") || review.Contains("output.mp4"));
-        Assert.IsFalse(Find<Button>(dialog, "Publish").IsEnabled);
+        var publish = Find<Button>(dialog, "Publish");
+        Assert.IsFalse(publish.IsEnabled);
+        Click(dialog, Find<Button>(dialog, "SourceMode"));
+        Assert.AreEqual("Export source", publish.Content);
+        Assert.IsTrue(Find<Grid>(dialog, "FolderRow").IsVisible);
+        Find<TextBox>(dialog, "Destination").Text = Path.GetTempPath();
+        var folder = Find<TextBox>(dialog, "FolderName");
+        foreach (var invalid in new[] { "", ".", "..", "folder/escape", "../escape", "name." })
+        {
+            folder.Text = invalid;
+            Assert.IsFalse(publish.IsEnabled, invalid);
+        }
+        folder.Text = Guid.NewGuid().ToString();
+        Assert.IsTrue(publish.IsEnabled);
+        Click(dialog, Find<Button>(dialog, "DesktopMode"));
+        Assert.IsFalse(publish.IsEnabled);
+        Assert.AreEqual("Export ZIP", publish.Content);
+        Assert.IsFalse(Find<Grid>(dialog, "FolderRow").IsVisible);
         Click(dialog, Find<Button>(dialog, "Cancel"));
         Assert.IsFalse(window.OwnedWindows.Any());
         Assert.IsFalse(Find<RunPanel>(window, "Execution").IsRunning);

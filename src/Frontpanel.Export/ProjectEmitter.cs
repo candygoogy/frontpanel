@@ -54,15 +54,15 @@ public static class ProjectEmitter
         }
         Add("FormViewModel.cs", Model(project));
         Add("BuildArguments.cs", Arguments(project));
-        return new SourceTree(files);
+        return new SourceTree(files, serialized);
 
         void Add(string path, string code) =>
             files.Add("App/" + path, Encoding.UTF8.GetBytes(code.ReplaceLineEndings("\n").TrimEnd() + "\n"));
     }
 
     // Only numeric ordinals become identifiers. Arbitrary project strings appear in C# literals only.
-    private static string Quote(string value) => JsonSerializer.Serialize(value);
-    private static string Strings(IEnumerable<string> values) => "[" + string.Join(", ", values.Select(Quote)) + "]";
+    internal static string Quote(string value) => JsonSerializer.Serialize(value);
+    internal static string Strings(IEnumerable<string> values) => "[" + string.Join(", ", values.Select(Quote)) + "]";
     private static string Number(int? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "null";
     private static string Initial(Field field) => field.Default.ValueKind switch
     {

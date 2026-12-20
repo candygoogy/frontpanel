@@ -3,6 +3,8 @@
     <ProjectReference Include="../Frontpanel.Core/Frontpanel.Core.csproj" />
     <!-- A .cs.template suffix would otherwise become a Czech satellite resource. -->
     <EmbeddedResource Include="Templates/*.template" WithCulture="false" LogicalName="Templates/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Templates/Tests/*.template;Templates/*.md" WithCulture="false"
+                      LogicalName="Developer/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../Frontpanel.Core/Project.cs;../Frontpanel.Core/ProjectValidation.cs;../Frontpanel.Core/ArgumentBuilder.cs;../Frontpanel.Core/CommandLine.cs;../Frontpanel.Runtime/OutputBuffer.cs;../Frontpanel.Runtime/ProcessRunner.cs;../Frontpanel.Desktop/RunSession.cs;../Frontpanel.Desktop/ToolSelection.cs"
                       LogicalName="Shared/Runtime/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../Frontpanel.Desktop/Program.cs;../Frontpanel.Desktop/App.axaml.cs;../Frontpanel.Desktop/RunPanel.axaml;../Frontpanel.Desktop/RunPanel.axaml.cs"

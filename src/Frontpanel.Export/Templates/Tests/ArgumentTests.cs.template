@@ -1,0 +1,20 @@
+using GeneratedApp.Core;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace GeneratedApp.Tests;
+
+[TestClass]
+public sealed class ArgumentTests
+{
+__CASES__
+
+    [TestMethod]
+    public void PreviewPreservesQuotedAndEmptyValues()
+    {
+        string[] values = ["", "caffè input", "a\"b", @"path with spaces\", "--flag", "-1", "&"];
+        var command = new Command(new FormViewModel().Tool, values);
+        var parsed = CommandLine.Parse(CommandLine.Format(command));
+        Assert.AreEqual(command.Tool, parsed.Tool);
+        CollectionAssert.AreEqual(values, parsed.Arguments);
+    }
+}
