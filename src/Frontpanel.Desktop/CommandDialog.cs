@@ -83,7 +83,11 @@ public sealed partial class MainWindow
         if (!accepted) editor.DiscardDraft();
         else
         {
-            if (fresh) selected = Project.Arguments.Length == 0 ? -1 : 0;
+            if (fresh)
+            {
+                Execution.ResetOutput();
+                selected = Project.Arguments.Length == 0 ? -1 : 0;
+            }
             else if (selectedField != null) selected = editor.Position(selectedField);
             preview = false;
             RenderEditor();

@@ -39,8 +39,11 @@ internal sealed class FormPreview : StackPanel
     public event Action<string>? Moved;
     public event Action<string>? Error;
 
-    public FormPreview(EditorSession session, bool preview, IBrush accent)
+    private readonly bool dark;
+
+    public FormPreview(EditorSession session, bool preview, IBrush accent, bool dark)
     {
+        this.dark = dark;
         this.session = session;
         this.preview = preview;
         Spacing = 3;
@@ -96,7 +99,7 @@ internal sealed class FormPreview : StackPanel
         foreach (var (key, box) in boxes)
         {
             bool active = !preview && key == id;
-            box.Background = active ? Brush.Parse("#f3f6ff") : Brushes.Transparent;
+            box.Background = active ? Brush.Parse(dark ? "#263250" : "#f3f6ff") : Brushes.Transparent;
             box.BorderBrush = active ? Blue : Brushes.Transparent;
         }
     }
@@ -160,7 +163,9 @@ internal sealed class FormPreview : StackPanel
         }
         if (field.Kind == "checkbox")
         {
-            var check = new CheckBox { Content = session.Token(session.Position(id)), IsChecked = value == "true" };
+            int position = session.Position(id);
+            var check = new CheckBox { Content = position >= 0 && session.Design.Arguments[position] is Argument.Conditional
+                ? session.Token(position) : "Enabled", IsChecked = value == "true" };
             check.IsCheckedChanged += (_, _) => Change(id, check.IsChecked == true ? "true" : "false");
             return inputs[id] = check;
         }
@@ -182,6 +187,36 @@ internal sealed class FormPreview : StackPanel
             Change(id, text.Text ?? "", group);
         };
         if (field.Kind == "text") return text;
+        void Choose(string path)
+        {
+            try
+            {
+                session.SetFile(id, path);
+                group = new();
+                text.Text = path;
+                group = new();
+            }
+            catch (ArgumentException ex) { Error?.Invoke(ex.Message); }
+        }
+        if (field.Kind == "openFile")
+        {
+            text.PlaceholderText = "Drop a file or browse";
+            DragDrop.SetAllowDrop(text, true);
+            text.AddHandler(DragDrop.DragOverEvent, (_, e) =>
+            {
+                e.DragEffects = e.DataTransfer.TryGetFiles() is { } files && files.Take(2).Count() == 1
+                    ? DragDropEffects.Copy : DragDropEffects.None;
+                e.Handled = true;
+            }, RoutingStrategies.Bubble, handledEventsToo: true);
+            text.AddHandler(DragDrop.DropEvent, (_, e) =>
+            {
+                e.Handled = true;
+                if (e.DataTransfer.TryGetFiles()?.Take(2).ToArray() is [IStorageFile file] &&
+                    file.TryGetLocalPath() is string path) Choose(path);
+                else Error?.Invoke("Drop one local file.");
+            }, RoutingStrategies.Bubble, handledEventsToo: true);
+        }
+        else text.PlaceholderText = "Choose a new file";
         var browse = new Button { Content = "Browse", Margin = new Thickness(10, 0, 0, 0) };
         browse.Click += async (_, _) =>
         {
@@ -193,15 +228,7 @@ internal sealed class FormPreview : StackPanel
                     : await storage.SaveFilePickerAsync(new() { Title = field.Label, ShowOverwritePrompt = false });
                 using (file)
                 {
-                    if (file?.TryGetLocalPath() is not string path) return;
-                    if (field.Kind == "saveFile" && File.Exists(path))
-                    {
-                        Error?.Invoke("Choose a new output file.");
-                        return;
-                    }
-                    group = new();
-                    text.Text = path;
-                    group = new();
+                    if (file?.TryGetLocalPath() is string path) Choose(path);
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)

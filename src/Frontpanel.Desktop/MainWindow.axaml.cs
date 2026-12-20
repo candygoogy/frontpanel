@@ -29,12 +29,14 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         editor.LoadExample();
+        ConfigureAuthoring();
         selected = editor.Position("quality");
         NewCommand.Click += (_, _) => ShowCommand(true);
         EditCommand.Click += (_, _) => ShowCommand(false);
         Example.Click += (_, _) =>
         {
             editor.LoadExample();
+            Execution.ResetOutput();
             selected = editor.Position("quality");
             preview = false;
             RenderEditor();
@@ -80,7 +82,8 @@ public sealed partial class MainWindow : Window
         bool compact = Bounds.Width < 1070;
         ToggleFields.IsVisible = compact && !preview;
         ToggleFields.Classes.Set("active", showCompactFields);
-        Brand.IsVisible = !ToggleFields.IsVisible;
+        Brand.IsVisible = Bounds.Width >= 1150;
+        NewCommand.Content = Bounds.Width < 1150 ? "+ New" : "+  New command";
         Sidebar.IsVisible = !preview && (!compact || showCompactFields);
     }
 
@@ -93,10 +96,12 @@ public sealed partial class MainWindow : Window
 
     private void Shortcut(object? sender, KeyEventArgs e)
     {
-        if (e.KeyModifiers != KeyModifiers.Control) return;
+        if (e.KeyModifiers != KeyModifiers.Control || !Toolbar.IsEnabled) return;
         switch (e.Key)
         {
             case Key.N: ShowCommand(true); break;
+            case Key.S: ProjectFile(true); break;
+            case Key.O: ProjectFile(false); break;
             case Key.E: ShowCommand(false); break;
             case Key.Z when e.Source is not TextBox: History(false); break;
             case Key.Y when e.Source is not TextBox: History(true); break;
@@ -129,12 +134,11 @@ public sealed partial class MainWindow : Window
         AppTitle.Text = Project.Name;
         ToolName.Text = ">_ " + Project.Tool;
         ToolTip.SetTip(ToolName, Project.Tool);
-        var color = Brush.Parse(Colors[accent]);
+        bool dark = ApplyTheme();
+        var color = Brush.Parse(dark ? DarkColors[accent] : Colors[accent]);
         AppIcon.Foreground = color;
-        AppIcon.Data = Geometry.Parse(Project.Icon == "video"
-            ? "M0,0H24V18H0Z M2,2V16H22V2Z M10,5L16,9 10,13Z"
-            : "M0,0H24V18H0Z M2,2V16H22V2Z M5,6L8,9 5,12 6.5,13.5 11,9 6.5,4.5Z M12,11H18V13H12Z");
-        form = new FormPreview(editor, preview, color);
+        AppIcon.Data = Geometry.Parse(Icons.GetValueOrDefault(Project.Icon, Icons["terminal"]));
+        form = new FormPreview(editor, preview, color, dark);
         form.SelectToken += Select;
         form.ValuesChanged += RefreshValues;
         form.Error += message => StatusLine.Text = message;
@@ -165,7 +169,7 @@ public sealed partial class MainWindow : Window
             int index = editor.Position(id);
             var field = Project.Fields.Single(f => f.Id == id);
             var label = new TextBlock { Text = field.Label, TextTrimming = TextTrimming.CharacterEllipsis };
-            var key = new TextBlock { Text = Flag(index), FontFamily = "Consolas", FontSize = 13,
+            var key = new TextBlock { Text = index < 0 ? "Unused" : Flag(index), FontFamily = "Consolas", FontSize = 13,
                 MaxWidth = 72, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(6, 0, 0, 0) };
             var content = new Grid { ColumnDefinitions = new ColumnDefinitions("24,*") };
             content.Children.Add(FieldIcon(field.Kind));
@@ -218,14 +222,19 @@ public sealed partial class MainWindow : Window
             int index = (int)token.Tag!;
             var text = editor.Token(index);
             bool off = Project.Arguments[index] is Argument.Conditional c && editor.Value(c.When) == "false";
-            token.Content = text == "" ? "\"\"" : text;
+            var display = Project.Arguments[index] is Argument.Reference reference &&
+                Project.Fields.Any(f => f.Id == reference.Field && f.Kind is "openFile" or "saveFile")
+                ? Path.GetFileName(text) : text;
+            token.Content = text == "" ? "\"\"" : string.IsNullOrEmpty(display) ? text : display;
             token.Opacity = off ? 0.5 : 1;
             ToolTip.SetTip(token, off ? "Switch off. Omitted from the command." : $"Argument {index + 1}  {text}");
         }
         UndoButton.IsEnabled = editor.CanUndo;
         RedoButton.IsEnabled = editor.CanRedo;
-        JsonButton.IsEnabled = editor.CanUseDesign;
-        StatusLine.Text = editor.InputError ?? (preview ? editor.CommandText :
+        JsonButton.IsEnabled = SaveButton.IsEnabled = editor.CanUseDesign;
+        Execution.Refresh();
+        DocumentName.Text = Project == savedProject ? savedName : "Unsaved design";
+        StatusLine.Text = editor.InputError ?? (preview ? "Preview values stay in this session. Save includes the design and explicit defaults." :
             Project.Fields.Length == 0 ? "Select an argument and choose a control in the inspector."
             : "Drag the handle to move a field. Alt + ↑ / ↓ reorders, Alt + ← / → splits or pairs.");
     }
@@ -234,12 +243,16 @@ public sealed partial class MainWindow : Window
     {
         selected = index;
         foreach (var button in Tokens.Children.OfType<Button>().Concat(Layers.Children.OfType<Button>()))
-            button.Classes.Set("active", !preview && (int)button.Tag! == index);
+        {
+            int position = (int)button.Tag!;
+            button.Classes.Set("active", !preview && position >= 0 && (position == index ||
+                (SelectedId != null && EditorSession.Binding(Project.Arguments[position]) == SelectedId)));
+        }
         form.Highlight(SelectedId);
         RefreshValues();
         if (preview) return;
         BuildInspector();
-        if (index >= 0)
+        if (index >= 0 && index < Project.Arguments.Length)
         {
             var token = Tokens.Children[index + 1];
             Dispatcher.UIThread.Post(() => token.BringIntoView(), DispatcherPriority.Loaded);

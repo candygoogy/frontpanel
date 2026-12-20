@@ -1,6 +1,6 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="Frontpanel.Desktop.App" RequestedThemeVariant="Light">
+             x:Class="Frontpanel.Desktop.App">
   <Application.Resources>
     <FontFamily x:Key="StudioFont">avares://Frontpanel.Desktop/Assets#DM Sans 9pt, Segoe UI</FontFamily>
     <Color x:Key="SystemAccentColor">#3855e5</Color>
@@ -8,6 +8,7 @@
   <Application.Styles>
     <FluentTheme />
     <Style Selector="Window">
+      <Setter Property="RequestedThemeVariant" Value="Light"/>
       <Setter Property="FontFamily" Value="{StaticResource StudioFont}" />
       <Setter Property="Foreground" Value="#20283a" />
       <Setter Property="Background" Value="White" />
@@ -86,6 +87,14 @@
     <Style Selector="StackPanel.settings TextBox, StackPanel.settings ComboBox">
       <Setter Property="Background" Value="#f5f6f9" />
       <Setter Property="BorderBrush" Value="#e9edf4" />
+    </Style>
+    <Style Selector="Border.dark TextBox, Border.dark ComboBox, Border.dark Button">
+      <Setter Property="Background" Value="#2b3445"/>
+      <Setter Property="BorderBrush" Value="#536075"/>
+      <Setter Property="Foreground" Value="#edf2fc"/>
+    </Style>
+    <Style Selector="Border.dark TextBlock.note">
+      <Setter Property="Foreground" Value="#bfc9df"/>
     </Style>
   </Application.Styles>
 </Application>

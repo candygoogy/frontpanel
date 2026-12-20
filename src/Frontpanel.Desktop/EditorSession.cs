@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using Frontpanel.Core;
 
 namespace Frontpanel.Desktop;
@@ -14,6 +16,40 @@ public sealed class EditorSession
     private object? lastEdit;
 
     public Project Design => current.Project;
+    public string Tool => current.Tool;
+    public event Action<string>? ToolChanged;
+
+    public void Open(Project project)
+    {
+        ProjectValidation.Validate(project);
+        var values = project.Fields.ToDictionary(f => f.Id, f => f.Default.ValueKind switch
+        {
+            JsonValueKind.String => f.Default.GetString()!,
+            JsonValueKind.Undefined => f.Kind switch
+            {
+                "choice" => f.Options![0],
+                "integer" => Math.Clamp(0, f.Min!.Value, f.Max!.Value).ToString(CultureInfo.InvariantCulture),
+                "checkbox" => "false",
+                _ => ""
+            },
+            _ => f.Default.GetRawText()
+        });
+        Commit(new(project, values, project.Tool));
+    }
+
+    public void SetAppearance(string name, string icon, string theme) =>
+        Commit(current with { Project = Design with { Name = name, Icon = icon, Theme = theme } });
+
+    public void SetFile(string id, string path)
+    {
+        var field = Design.Fields.Single(f => f.Id == id);
+        if (field.Kind == "openFile" && !File.Exists(path))
+            throw new ArgumentException("Choose an existing input file.");
+        if (field.Kind == "saveFile" && Path.Exists(path))
+            throw new ArgumentException("Choose a new output file.");
+        SetValue(id, path);
+    }
+
     public Command? Preview { get; private set; }
     public string? InputError { get; private set; }
     public DraftStatus Status { get; private set; }
@@ -60,14 +96,17 @@ public sealed class EditorSession
     {
         Argument.Literal literal => literal.Value,
         Argument.Reference r => Value(r.Field),
-        Argument.Conditional c => c.Tokens.Single(),
+        Argument.Conditional c => string.Join(" ", c.Tokens),
         _ => throw new InvalidOperationException()
     };
 
     private IEnumerable<int> ActivePositions() => Enumerable.Range(0, Design.Arguments.Length)
         .Where(i => Design.Arguments[i] is not Argument.Conditional c || Value(c.When) == "true");
 
-    private string[] DisplayArguments() => ActivePositions().Select(Token).ToArray();
+    private string[] DisplayArguments() => ActivePositions().SelectMany(i =>
+        Design.Arguments[i] is Argument.Conditional c ? c.Tokens : new[] { Token(i) }).ToArray();
+
+    private bool IsShared(string id) => Design.Arguments.Count(a => Binding(a) == id) > 1;
 
     public void Bind(int argumentIndex, Field field)
     {
@@ -77,12 +116,17 @@ public sealed class EditorSession
         var token = Token(argumentIndex);
         var args = Design.Arguments.ToArray();
         var values = new Dictionary<string, string>(current.Values);
-        if (field.Kind == "checkbox")
+        var previousKind = id == null ? null : Design.Fields.Single(f => f.Id == id).Kind;
+        if (id != null && previousKind != field.Kind &&
+            (IsShared(id) || args[argumentIndex] is Argument.Conditional { Tokens.Length: > 1 }))
+            throw new FormatException("Unbind shared or grouped arguments before changing the control type.");
+        // Preserve the original argument group when updating a checkbox label or default.
+        if (field.Kind == "checkbox" && previousKind != "checkbox")
         {
             args[argumentIndex] = new Argument.Conditional(field.Id, [token]);
-            values[field.Id] = Design.Arguments[argumentIndex] is Argument.Conditional ? Value(field.Id) : "true";
+            values[field.Id] = "true";
         }
-        else
+        else if (field.Kind != "checkbox")
         {
             args[argumentIndex] = new Argument.Reference(field.Id);
             values[field.Id] = token;
@@ -100,9 +144,12 @@ public sealed class EditorSession
     {
         var id = Binding(Design.Arguments[index])!;
         var args = Design.Arguments.ToArray();
-        args[index] = new Argument.Literal(Token(index));
+        if (args[index] is Argument.Conditional c)
+            args = [.. args.Take(index), .. c.Tokens.Select(t => new Argument.Literal(t)), .. args.Skip(index + 1)];
+        else
+            args[index] = new Argument.Literal(Token(index));
         var values = new Dictionary<string, string>(current.Values);
-        values.Remove(id);
+        if (!IsShared(id)) values.Remove(id);
         Commit(current with { Project = KeepFields(Design with { Arguments = args }, values), Values = values });
     }
 
@@ -136,15 +183,20 @@ public sealed class EditorSession
             if (next.Tool == current.Tool && prior.SequenceEqual(next.Arguments)) return;
             if (Design.Fields.Length == 0)
             {
-                Import(text);
+                Commit(new(Design with { Tool = next.PortableTool, Arguments = Literals(next) }, new(), next.Tool));
                 return;
             }
 
             // Only transfer bindings positionally for clear replacements. Insertions, moves,
             // repeated values and changes to a bound option's flag require a user's mapping.
             var active = ActivePositions().ToArray();
-            if (RequiresMapping(prior, next.Arguments, active))
+            var expanded = active.SelectMany(i => Enumerable.Repeat(i,
+                Design.Arguments[i] is Argument.Conditional c ? c.Tokens.Length : 1)).ToArray();
+            if (RequiresMapping(prior, next.Arguments, expanded))
             {
+                if (Design.Fields.Any(f => IsShared(f.Id) || Position(f.Id) < 0) ||
+                    Design.Arguments.Any(a => a is Argument.Conditional { Tokens.Length: > 1 }))
+                    throw new FormatException("Edit shared values and grouped switches in the form. Unbind them before remapping.");
                 Pending = next;
                 Status = DraftStatus.NeedsMapping;
                 DraftError = "Choose a destination for each field or remove its binding.";
@@ -153,13 +205,13 @@ public sealed class EditorSession
             // The command omits unchecked switches. Keep their slots in the design.
             var args = Design.Arguments.ToArray();
             var values = new Dictionary<string, string>(current.Values);
-            for (int i = 0; i < active.Length; i++)
+            for (int i = 0; i < expanded.Length; i++)
             {
                 if (prior[i] == next.Arguments[i]) continue;
-                if (args[active[i]] is Argument.Reference reference)
+                if (args[expanded[i]] is Argument.Reference reference)
                     values[reference.Field] = next.Arguments[i];
                 else
-                    args[active[i]] = new Argument.Literal(next.Arguments[i]);
+                    args[expanded[i]] = new Argument.Literal(next.Arguments[i]);
             }
             var project = Design with { Tool = next.PortableTool, Arguments = args };
             Commit(new(project, values, next.Tool));
@@ -207,9 +259,10 @@ public sealed class EditorSession
             if (index == -1) continue;
             if (args[index] is not Argument.Literal literal)
                 throw new ProjectValidationException(field.Id, "This argument is already assigned.");
-            args[index] = field.Kind == "checkbox"
+            bool conditional = Design.Arguments[Position(field.Id)] is Argument.Conditional;
+            args[index] = conditional
                 ? new Argument.Conditional(field.Id, [literal.Value]) : new Argument.Reference(field.Id);
-            values.Add(field.Id, field.Kind == "checkbox" ? "true" : literal.Value);
+            values.Add(field.Id, conditional ? "true" : literal.Value);
         }
         var project = KeepFields(Design with { Tool = command.PortableTool, Arguments = args }, values);
         Commit(new(project, values, command.Tool));
@@ -269,6 +322,7 @@ public sealed class EditorSession
             undo.Push(current);
         lastEdit = edit;
         redo.Clear();
+        if (current.Tool != next.Tool) ToolChanged?.Invoke(current.Tool);
         current = next;
         Preview = command;
         InputError = error;
@@ -282,6 +336,7 @@ public sealed class EditorSession
     {
         if (!source.TryPop(out var revision)) return;
         target.Push(current);
+        if (current.Tool != revision.Tool) ToolChanged?.Invoke(current.Tool);
         current = revision;
         lastEdit = null;
         DiscardDraft();

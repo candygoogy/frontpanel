@@ -132,6 +132,36 @@ public sealed class NativeEditorTests
     });
 
     [TestMethod]
+    public Task FileDropAndAppearanceStayInTheDesigner() => InStudio(window =>
+    {
+        var path = ProcessRunnerTests.ProbePath;
+        var input = Box(window, "input").GetVisualDescendants().OfType<TextBox>().Single();
+        using var file = window.StorageProvider.TryGetFileFromPathAsync(new Uri(path)).GetAwaiter().GetResult();
+        Assert.IsNotNull(file);
+        using var data = new DataTransfer();
+        data.Add(DataTransferItem.CreateFile(file));
+        input.RaiseEvent(new DragEventArgs(DragDrop.DropEvent, data, input, default, KeyModifiers.None));
+        Layout(window);
+        Assert.AreEqual(path, input.Text);
+        Click(window, Find<Button>(window, "Appearance"));
+        var dialog = window.OwnedWindows.Single();
+        Layout(dialog);
+        All<TextBox>(dialog).Single(box => box.Text == "Video Compressor").Text = "Local demo";
+        var lists = All<ComboBox>(dialog).ToArray();
+        lists[0].SelectedItem = "audio";
+        lists[1].SelectedItem = "dark";
+        Click(dialog, All<Button>(dialog).Single(b => Equals(b.Content, "Apply")));
+        Layout(window);
+        Assert.IsTrue(Find<Border>(window, "Frame").Classes.Contains("dark"));
+        Assert.AreEqual("Local demo", Find<TextBlock>(window, "AppTitle").Text);
+        Click(window, Find<Button>(window, "PreviewMode"));
+        Assert.IsFalse(Find<RunPanel>(window, "Execution").IsRunning);
+        Click(window, Find<Button>(window, "UndoButton"));
+        Assert.AreEqual("Video Compressor", Find<TextBlock>(window, "AppTitle").Text);
+        Assert.AreEqual(path, Box(window, "input").GetVisualDescendants().OfType<TextBox>().Single().Text);
+    });
+
+    [TestMethod]
     public Task DragKeyboardAndBreakpointRetainOrder() => InStudio(window =>
     {
         string[] Arguments() => Find<StackPanel>(window, "Tokens").Children.OfType<Button>()

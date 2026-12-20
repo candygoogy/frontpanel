@@ -1,0 +1,32 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Frontpanel.Desktop.RunPanel">
+  <Border Background="White" BorderBrush="#dce1ea" BorderThickness="0,1,0,0">
+    <StackPanel>
+      <Grid Margin="18,9" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
+        <Button x:Name="ChooseTool" Content="Choose tool" ToolTip.Tip="Select a trusted local executable"/>
+        <ScrollViewer Grid.Column="1" VerticalAlignment="Center" MaxHeight="60" HorizontalScrollBarVisibility="Disabled">
+          <SelectableTextBlock x:Name="Resolved" FontFamily="Consolas" FontSize="13" TextWrapping="Wrap" Foreground="#43516b"/>
+        </ScrollViewer>
+        <Button Grid.Column="2" x:Name="ToggleOutput" Classes="flat" Content="Output"/>
+        <Grid Grid.Column="3">
+          <Button x:Name="RunButton" Content="Run" Classes="primary" Width="92"/>
+          <Button x:Name="StopButton" Content="Stop" IsVisible="False" Width="92" Foreground="#b72c42"/>
+        </Grid>
+      </Grid>
+      <Border x:Name="Drawer" IsVisible="False" Background="#171d2a" Padding="18,10,18,12">
+        <Grid RowDefinitions="Auto,Auto,*" Height="155" RowSpacing="6">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="18">
+            <TextBlock x:Name="Outcome" Foreground="#f3f6ff" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Text="No runs yet"/>
+            <TextBlock Grid.Column="1" x:Name="Limit" Foreground="#ffcd84" FontSize="13"/>
+            <TextBlock Grid.Column="2" x:Name="Elapsed" FontFamily="Consolas" Foreground="#c4ccdd"/>
+          </Grid>
+          <ProgressBar Grid.Row="1" x:Name="Busy" Height="2" IsVisible="False" IsIndeterminate="True"/>
+          <ScrollViewer Grid.Row="2" x:Name="OutputScroll" HorizontalScrollBarVisibility="Disabled">
+            <SelectableTextBlock x:Name="Output" TextWrapping="Wrap" FontFamily="Consolas" FontSize="13" Foreground="#cdd7ef"/>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+    </StackPanel>
+  </Border>
+</UserControl>
