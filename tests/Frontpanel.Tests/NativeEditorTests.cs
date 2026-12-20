@@ -1326,11 +1326,20 @@ public sealed class NativeEditorTests
         Assert.IsTrue(locate.IsVisible);
         Click(dialog, Find<Button>(dialog, "SourceMode"));
         Assert.IsFalse(locate.IsVisible);
-        Find<TextBox>(dialog, "Destination").Text = Path.GetTempPath();
+        var destination = Find<TextBox>(dialog, "Destination");
+        var folder = Find<TextBox>(dialog, "FolderName");
+        destination.Text = Path.GetTempPath();
+        Layout(dialog);
+        Assert.IsTrue(Center(folder, dialog).Y > Center(destination, dialog).Y + destination.Bounds.Height / 2);
+        Assert.IsTrue(destination.Bounds.Width > 340);
+        dialog.Width = 710;
+        Layout(dialog);
+        Assert.IsTrue(Center(folder, dialog).X > Center(destination, dialog).X + destination.Bounds.Width / 2);
         Find<TextBox>(dialog, "FolderName").Text = Guid.NewGuid().ToString();
         Assert.IsTrue(publish.IsEnabled);
         Click(dialog, Find<Button>(dialog, "DesktopMode"));
-        Find<TextBox>(dialog, "Destination").Text = Path.Combine(Profile, "sample.zip");
+        Assert.AreEqual(Path.Combine(Profile, "sample.zip"), Find<TextBox>(dialog, "Destination").Text);
+        Assert.IsFalse(publish.IsEnabled);
         dialog.PickSdk = () => Task.FromResult<string?>(ProcessRunnerTests.ProbePath);
         Click(dialog, locate);
         Assert.IsFalse(publish.IsEnabled);
@@ -1407,6 +1416,16 @@ public sealed class NativeEditorTests
             Assert.AreEqual("AppSource 3", Find<TextBox>(dialog, "FolderName").Text);
             Assert.IsTrue(publish.IsEnabled);
             Assert.IsFalse(Path.Exists(Path.Combine(root.FullName, "AppSource 3")));
+
+            File.WriteAllText(Zip(" 4"), "later");
+            Click(dialog, Find<Button>(dialog, "DesktopMode"));
+            Assert.AreEqual(Zip(" 4"), destination.Text);
+            ExpectSuggestion("Use My.video 5.zip");
+            Directory.CreateDirectory(Path.Combine(root.FullName, "AppSource 3"));
+            Click(dialog, Find<Button>(dialog, "SourceMode"));
+            Assert.AreEqual(root.FullName, destination.Text);
+            ExpectSuggestion("Use AppSource 4");
+            Assert.AreEqual("later", File.ReadAllText(Zip(" 4")));
             Click(dialog, Find<Button>(dialog, "Cancel"));
         }
         finally { root.Delete(recursive: true); }

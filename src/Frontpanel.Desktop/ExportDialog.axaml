@@ -60,7 +60,7 @@
         </StackPanel>
 
         <StackPanel Spacing="4">
-          <Grid ColumnDefinitions="*,Auto">
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
             <StackPanel Spacing="6">
               <TextBlock Classes="heading" x:Name="DestinationLabel"/>
               <Grid ColumnDefinitions="*,Auto">

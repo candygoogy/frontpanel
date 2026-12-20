@@ -34,9 +34,14 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Existing, Incoming: Int64;
   Entry: TFindRec;
+  RegisteredDir: String;
 begin
   Result := '';
-  if FileExists(ExpandConstant('{app}\Frontpanel.Desktop.dll')) and
+  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\FrontpanelStudio_is1',
+       'InstallLocation', RegisteredDir) and
+     (CompareText(RemoveBackslashUnlessRoot(RegisteredDir), ExpandConstant('{app}')) = 0) and
+     FileExists(ExpandConstant('{app}\Frontpanel.Desktop.dll')) and
+     FileExists(ExpandConstant('{app}\unins000.exe')) and
      FileExists(ExpandConstant('{app}\unins000.dat')) then
   begin
     if not GetPackedVersion(ExpandConstant('{app}\{#Launcher}'), Existing) or

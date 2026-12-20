@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
@@ -12,6 +13,7 @@ public sealed partial class ExportDialog : Window
     private Project project = null!;
     private CancellationTokenSource? active;
     private bool source;
+    private string? zipDestination, sourceParent;
     private string? suggestion;
     private CancellationTokenSource? search;
 
@@ -41,6 +43,14 @@ public sealed partial class ExportDialog : Window
     public ExportDialog()
     {
         InitializeComponent();
+        SizeChanged += (_, e) =>
+        {
+            bool compact = e.NewSize.Width < 620;
+            Grid.SetRow(FolderRow, compact ? 1 : 0);
+            Grid.SetColumn(FolderRow, compact ? 0 : 1);
+            FolderRow.Width = compact ? double.NaN : 176;
+            FolderRow.Margin = compact ? new Thickness(0, 10, 0, 0) : new Thickness(12, 0, 0, 0);
+        };
         PickSdk = ChooseSdk;
         LocateSdk.Click += async (_, _) => await SelectSdk();
         DesktopMode.Click += (_, _) => { if (source) SetMode(false); };
@@ -88,6 +98,8 @@ public sealed partial class ExportDialog : Window
 
     private void SetMode(bool exportSource)
     {
+        if (source) sourceParent = Destination.Text;
+        else zipDestination = Destination.Text;
         source = exportSource;
         DesktopMode.Classes.Set("active", !source);
         SourceMode.Classes.Set("active", source);
@@ -101,10 +113,11 @@ public sealed partial class ExportDialog : Window
             : "M3 1H11L15 5V17H3Z M7 1V3H9V5H7V7H9V9H7 M7 11H9V14H7Z");
         DestinationLabel.Text = source ? "Parent folder" : "Destination";
         Destination.PlaceholderText = source ? "Choose an existing folder" : "Choose a new ZIP file";
-        Destination.Text = "";
         FolderRow.IsVisible = source;
         Publish.Content = source ? "Export source" : "Export ZIP";
-        ValidateDestination();
+        var target = (source ? sourceParent : zipDestination) ?? "";
+        if (Destination.Text == target) ValidateDestination();
+        else Destination.Text = target;
     }
 
     private void UpdateSdk()
