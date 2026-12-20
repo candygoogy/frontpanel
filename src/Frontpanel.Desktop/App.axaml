@@ -58,7 +58,25 @@
     <Style Selector="Button.layer.active Path, ContentControl#InspectorIcon Path">
       <Setter Property="Stroke" Value="#78e7c4" />
     </Style>
+    <Style Selector="Border.argumentGroup">
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="CornerRadius" Value="6"/>
+    </Style>
+    <Style Selector="Border.argumentGroup.linked">
+      <Setter Property="Background" Value="#20262d"/>
+      <Setter Property="BorderBrush" Value="#343b44"/>
+    </Style>
+    <Style Selector="Border.argumentGroup.linked.current">
+      <Setter Property="Background" Value="#1a302d"/>
+      <Setter Property="BorderBrush" Value="#54b99e"/>
+    </Style>
+    <Style Selector="Border.argumentGroup.linked.current Button.token">
+      <Setter Property="Foreground" Value="#bae0d4"/>
+    </Style>
     <Style Selector="Button.token">
+      <Setter Property="MaxWidth" Value="180"/>
+      <Setter Property="Height" Value="28"/>
       <Setter Property="BorderThickness" Value="0,0,0,2" />
       <Setter Property="FontFamily" Value="Consolas" />
       <Setter Property="FontWeight" Value="Normal" />
@@ -70,13 +88,30 @@
       <Setter Property="Foreground" Value="#aab5c2" />
     </Style>
     <Style Selector="Button.token.bound">
-      <Setter Property="Background" Value="#252b33" />
-      <Setter Property="Foreground" Value="#d6dfe8" />
+      <Setter Property="Background" Value="#2b323b" />
+      <Setter Property="Foreground" Value="#eff4f9" />
+    </Style>
+    <Style Selector="Button.token.paired">
+      <Setter Property="CornerRadius" Value="0,5,5,0"/>
+    </Style>
+    <Style Selector="Button.token.related, Button.layer.related">
+      <Setter Property="Background" Value="#29433f"/>
+      <Setter Property="Foreground" Value="#baf3e4"/>
     </Style>
     <Style Selector="Button.token.active">
-      <Setter Property="Background" Value="#1c342f" />
+      <Setter Property="Background" Value="#293b52"/>
+      <Setter Property="Foreground" Value="#d8e6ff"/>
+      <Setter Property="BorderBrush" Value="#a3c8ff"/>
+    </Style>
+    <Style Selector="Button.token.bound.active">
+      <Setter Property="Background" Value="#224d43" />
       <Setter Property="Foreground" Value="{DynamicResource SelectedFieldInk}" />
       <Setter Property="BorderBrush" Value="{DynamicResource SelectionRail}" />
+    </Style>
+    <Style Selector="Button.token.bound.active:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#295a4f"/>
+      <Setter Property="Foreground" Value="{DynamicResource SelectedFieldInk}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource SelectionRail}"/>
     </Style>
     <Style Selector="TextBlock.heading">
       <Setter Property="FontWeight" Value="SemiBold" />
@@ -128,7 +163,11 @@
     <Style Selector="Border.fieldBox">
       <Setter Property="Background" Value="Transparent"/>
     </Style>
+    <Style Selector="Border.fieldBox.related">
+      <Setter Property="BorderBrush" Value="{DynamicResource SelectionRail}"/>
+    </Style>
     <Style Selector="Border.fieldBox.active">
+      <Setter Property="BorderBrush" Value="Transparent"/>
       <Setter Property="Background" Value="{DynamicResource SelectedFieldFill}"/>
     </Style>
     <Style Selector="PathIcon.grip">

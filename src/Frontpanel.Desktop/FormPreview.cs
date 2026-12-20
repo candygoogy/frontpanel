@@ -36,6 +36,7 @@ internal sealed class FormPreview : StackPanel
     private Border? guide;
     private readonly IBrush highlight;
     public event Action<int>? SelectToken;
+    public event Action<string?>? HoverField;
     public event Action? ValuesChanged;
     public event Action<string>? Moved;
     public event Action<string>? Error;
@@ -103,6 +104,12 @@ internal sealed class FormPreview : StackPanel
             box.Classes.Set("active", !preview && key == id);
     }
 
+    public void HighlightRelated(string? id)
+    {
+        foreach (var (key, box) in boxes)
+            box.Classes.Set("related", key == id);
+    }
+
     internal static Grid WithSelectionRail(Control content)
     {
         var grid = new Grid();
@@ -148,6 +155,11 @@ internal sealed class FormPreview : StackPanel
         }
         box.AddHandler(PointerPressedEvent, (_, _) => Select(), RoutingStrategies.Tunnel);
         box.GotFocus += (_, _) => Select();
+        if (!preview)
+        {
+            box.PointerEntered += (_, _) => HoverField?.Invoke(id);
+            box.PointerExited += (_, _) => HoverField?.Invoke(null);
+        }
         boxes.Add(id, box);
         return box;
     }
@@ -377,7 +389,7 @@ internal sealed class FormPreview : StackPanel
         if (guide != null)
         {
             guide.BorderThickness = new Thickness(1);
-            guide.BorderBrush = Brushes.Transparent;
+            guide.ClearValue(Border.BorderBrushProperty);
             guide = null;
         }
         target = null;

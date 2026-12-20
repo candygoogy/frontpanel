@@ -6,7 +6,6 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Threading;
 using Frontpanel.Core;
 
 namespace Frontpanel.Desktop;
@@ -41,6 +40,8 @@ public sealed partial class MainWindow : Window
         Opened += (_, _) => Start.CommandInput.Focus();
         NewCommand.Click += (_, _) => ShowCommand(true);
         EditCommand.Click += (_, _) => ShowCommand(false);
+        NextArgument.Click += (_, _) => SelectNextArgument();
+        Tokens.SizeChanged += (_, _) => RevealArgument();
         Example.Click += (_, _) => LoadExample();
         JsonButton.Click += (_, _) => ShowJson();
         ExportButton.Click += async (_, _) => await new ExportDialog().ShowFor(this, Project);
@@ -169,23 +170,7 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(ToolName, Project.Tool);
         RefreshForm();
 
-        Tokens.Children.Clear();
-        Tokens.Children.Add(new TextBlock { Text = Project.Tool, FontFamily = "Consolas", FontWeight = FontWeight.Bold,
-            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
-        for (int i = 0; i < Project.Arguments.Length; i++)
-        {
-            int index = i;
-            var button = new Button { Classes = { "token" }, Tag = index };
-            button.Classes.Set("bound", EditorSession.Binding(Project.Arguments[i]) != null);
-            button.Click += (_, _) =>
-            {
-                if (preview) SetMode(false);
-                Select(index);
-                if (SelectedId is { } id) form.FocusField(id);
-            };
-            Tokens.Children.Add(button);
-        }
-
+        BuildCommandStrip();
         RefreshLayers();
         Select(selected);
     }
@@ -198,6 +183,7 @@ public sealed partial class MainWindow : Window
         AppIcon.Data = Geometry.Parse(Icons.GetValueOrDefault(Project.Icon, Icons["terminal"]));
         form = new FormPreview(editor, preview, color, dark);
         form.SelectToken += Select;
+        form.HoverField += HighlightRelated;
         form.ValuesChanged += RefreshValues;
         form.Error += message => StatusLine.Text = message;
         form.Moved += AfterMove;
@@ -232,6 +218,7 @@ public sealed partial class MainWindow : Window
             ToolTip.SetTip(layer, field.Label);
             Avalonia.Automation.AutomationProperties.SetName(layer, $"{field.Label}, {type}, {key.Text}");
             layer.Click += (_, _) => { Select(index); form.FocusField(id); };
+            if (index >= 0) LinkHover(layer, id);
             Layers.Children.Add(layer);
         }
     }
@@ -252,13 +239,9 @@ public sealed partial class MainWindow : Window
         })
     };
 
-    private string Flag(int index) =>
-        index > 0 && Project.Arguments[index - 1] is Argument.Literal flag && flag.Value.StartsWith('-')
-            ? flag.Value : $"#{index + 1}";
-
     private void RefreshValues()
     {
-        foreach (var token in Tokens.Children.OfType<Button>())
+        foreach (var token in argumentButtons)
         {
             int index = (int)token.Tag!;
             var text = editor.Token(index);
@@ -286,17 +269,15 @@ public sealed partial class MainWindow : Window
         RefreshSelection();
         if (preview) return;
         BuildInspector();
-        if (index >= 0 && index < Project.Arguments.Length)
-        {
-            var token = Tokens.Children[index + 1];
-            Dispatcher.UIThread.Post(() => token.BringIntoView(), DispatcherPriority.Loaded);
-        }
+        RevealArgument();
     }
 
     private void RefreshSelection()
     {
         int index = selected;
-        foreach (var button in Tokens.Children.OfType<Button>().Concat(Layers.Children.OfType<Button>()))
+        foreach (var group in Tokens.Children)
+            group.Classes.Set("current", !preview && Equals(group.Tag, index));
+        foreach (var button in argumentButtons.Concat(Layers.Children.OfType<Button>()))
         {
             int position = (int)button.Tag!;
             button.Classes.Set("active", !preview && position >= 0 && (position == index ||
@@ -319,6 +300,7 @@ public sealed partial class MainWindow : Window
     {
         var controls = Settings.Children;
         controls.Clear();
+        NextArgument.IsVisible = false;
         if (selected < 0)
         {
             InspectorIcon.Content = null;
@@ -336,6 +318,7 @@ public sealed partial class MainWindow : Window
         InspectorIcon.Content = FieldIcon(field?.Kind ?? suggested);
         InspectorTitle.Text = field?.Label ?? "New field";
         ArgumentInfo.Text = $"{Flag(index)}   ·   Argument {index + 1}";
+        ShowLinkedArguments(id);
         var kind = new ComboBox { ItemsSource = Labels, SelectedIndex = Array.IndexOf(Kinds, field?.Kind ?? suggested) };
         var label = Input("Label", field?.Label ?? $"Field {index + 1}");
         controls.Add(Labeled("Control", kind));

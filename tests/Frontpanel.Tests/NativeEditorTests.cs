@@ -44,8 +44,9 @@ public sealed class NativeEditorTests
     private static T Find<T>(Window window, string name) where T : Control => window.FindControl<T>(name)!;
     private static IEnumerable<T> All<T>(Window window) where T : Control => window.GetVisualDescendants().OfType<T>();
     private static Border Box(Window window, string id) => All<Border>(window).Single(b => Equals(b.Tag, id));
-    private static Button Token(Window window, int index) =>
-        Find<StackPanel>(window, "Tokens").Children.OfType<Button>().Single(b => Equals(b.Tag, index));
+    private static IEnumerable<Button> Tokens(Window window) =>
+        Find<Panel>(window, "Tokens").GetVisualDescendants().OfType<Button>();
+    private static Button Token(Window window, int index) => Tokens(window).Single(b => Equals(b.Tag, index));
     private static Point Center(Control control, Window window) =>
         control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
 
@@ -163,6 +164,92 @@ public sealed class NativeEditorTests
             Assert.AreEqual(expected, All<Slider>(window).Single().ActualThemeVariant);
             Assert.AreEqual(ThemeVariant.Dark, window.ActualThemeVariant);
         }
+    });
+
+    [TestMethod]
+    public Task HoverLinksFieldsWithoutChangingSelection() => InStudio(window =>
+    {
+        var title = Find<TextBlock>(window, "InspectorTitle");
+        var codec = Token(window, 3);
+        var layer = Find<StackPanel>(window, "Layers").Children.OfType<Button>().Single(b => Equals(b.Tag, 3));
+        window.MouseMove(Center(codec, window));
+        Layout(window);
+        Assert.IsTrue(Box(window, "codec").Classes.Contains("related"));
+        Assert.IsTrue(layer.Classes.Contains("related"));
+        Assert.AreEqual("Quality (CRF)", title.Text);
+        Assert.IsTrue(Token(window, 5).Classes.Contains("active"));
+        Click(window, codec);
+        window.MouseMove(Center(Box(window, "quality"), window));
+        Layout(window);
+        Assert.IsTrue(Token(window, 5).Classes.Contains("related"));
+        Assert.IsFalse(Box(window, "codec").Classes.Contains("related"));
+        Assert.AreEqual("Codec", title.Text);
+        window.MouseMove(Center(title, window));
+        Layout(window);
+        Assert.IsFalse(Tokens(window).Any(t => t.Classes.Contains("related")));
+        Assert.IsTrue(codec.Classes.Contains("active"));
+        Click(window, Token(window, 2));
+        Assert.AreEqual("New field", title.Text);
+        Assert.IsFalse(codec.Classes.Contains("active"));
+        Assert.IsTrue(Token(window, 2).Classes.Contains("active"));
+    });
+
+    [TestMethod]
+    public Task CompactPairsRespectLiteralBoundariesAndIndependentBindings() => InStudio(window =>
+    {
+        Submit(window, "NewCommand", "probe --tag same --tag same --gain -3 -- --tag same");
+        Click(window, Token(window, 1));
+        Click(window, All<Button>(window).Single(b => Equals(b.Content, "Bind field")));
+        Click(window, Token(window, 3));
+        Click(window, All<Button>(window).Single(b => Equals(b.Content, "Bind field")));
+        window.MouseMove(Center(Token(window, 1), window));
+        Layout(window);
+        Assert.IsTrue(Token(window, 1).Classes.Contains("related"));
+        Assert.IsFalse(Token(window, 3).Classes.Contains("related"));
+        Assert.IsTrue(Token(window, 3).Classes.Contains("active"));
+        Assert.IsFalse(Find<Button>(window, "NextArgument").IsVisible);
+
+        Click(window, Token(window, 5));
+        Assert.AreEqual("--gain   ·   Argument 6", Find<TextBlock>(window, "ArgumentInfo").Text);
+        Click(window, Token(window, 8));
+        Assert.AreEqual("#9   ·   Argument 9", Find<TextBlock>(window, "ArgumentInfo").Text);
+    });
+
+    [TestMethod]
+    public Task LongStripWrapsWholePairsAndScrollsToSelectedField() => InStudio(window =>
+    {
+        window.Width = 840;
+        Layout(window);
+        string[] args = Enumerable.Range(0, 24).SelectMany(i => new[] { $"--option{i}", $"value{i}" }).ToArray();
+        Submit(window, "NewCommand", "probe " + string.Join(" ", args));
+        var scroll = Find<ScrollViewer>(window, "ArgumentScroll");
+        CollectionAssert.AreEqual(args, Tokens(window).Select(t => (string)t.Content!).ToArray());
+        Assert.IsTrue(scroll.Extent.Height > scroll.Viewport.Height);
+        var lines = Tokens(window).Select(t => Center(t, window).Y).Distinct().ToArray();
+        Assert.IsTrue(lines.Length > 2);
+        Assert.AreEqual(2, lines.Count(y => y < Center(scroll, window).Y + scroll.Bounds.Height / 2));
+        for (int i = 0; i < args.Length; i += 2)
+            Assert.AreEqual(Center(Token(window, i), window).Y, Center(Token(window, i + 1), window).Y);
+
+        var last = Token(window, args.Length - 1);
+        last.BringIntoView();
+        Layout(window);
+        Click(window, last);
+        Click(window, All<Button>(window).Single(b => Equals(b.Content, "Bind field")));
+        Click(window, Find<Button>(window, "ToggleFields"));
+        Assert.IsTrue(Find<Border>(window, "Sidebar").IsVisible);
+        scroll.Offset = default;
+        Layout(window);
+        Click(window, Find<StackPanel>(window, "Layers").Children.OfType<Button>().Single());
+        Assert.IsTrue(scroll.Offset.Y > 0);
+        Assert.IsTrue(Token(window, args.Length - 1).Classes.Contains("active"));
+        window.Width = 1320;
+        Layout(window);
+        window.Width = 840;
+        Layout(window);
+        var selected = Token(window, args.Length - 1);
+        double bottom = selected.TranslatePoint(new Point(0, selected.Bounds.Height), scroll)!.Value.Y;
+        Assert.IsTrue(bottom <= scroll.Viewport.Height + 1, $"Selected value ended at {bottom}.");
     });
 
     [TestMethod]
@@ -395,7 +482,7 @@ public sealed class NativeEditorTests
     [TestMethod]
     public Task DragKeyboardAndBreakpointRetainOrder() => InStudio(window =>
     {
-        string[] Arguments() => Find<StackPanel>(window, "Tokens").Children.OfType<Button>()
+        string[] Arguments() => Tokens(window)
             .Select(b => (string)b.Content!).ToArray();
         var expected = Arguments();
         var speed = Box(window, "speed").GetVisualDescendants().OfType<ComboBox>().Single();
