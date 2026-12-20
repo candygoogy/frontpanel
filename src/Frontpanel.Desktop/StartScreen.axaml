@@ -103,7 +103,7 @@
                 <Border Grid.Row="2" Background="#1c2128" BorderBrush="#303842" BorderThickness="0,1,0,0" CornerRadius="0,0,8,8" Padding="16,11,12,11">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                     <TextBlock x:Name="ArgumentCount" FontSize="13" Foreground="#afbdcb" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                    <Button Grid.Column="1" x:Name="ImportCommand" Classes="primary" Padding="14,8" AutomationProperties.Name="Import command">
+                    <Button Grid.Column="1" x:Name="ImportCommand" ToolTip.Tip="Studio keeps a local recovery copy of the design, including literal arguments. Remove secrets before importing." Classes="primary" Padding="14,8" AutomationProperties.Name="Import command">
                       <StackPanel Orientation="Horizontal" Spacing="10">
                         <TextBlock Text="Import" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         <Border Classes="key" BorderBrush="#447765">
@@ -168,6 +168,13 @@
               <StackPanel x:Name="Arguments" Orientation="Horizontal" Spacing="6"/>
             </ScrollViewer>
             <TextBlock x:Name="Problem" IsVisible="False" TextWrapping="Wrap" Foreground="#ffb5ab" Margin="0,12,0,0"/>
+          </StackPanel>
+          <StackPanel x:Name="RecoverySection" IsVisible="False" Margin="0,12,0,0" Spacing="8">
+            <TextBlock Text="Unsaved designs" FontSize="16" FontWeight="SemiBold"/>
+            <TextBlock Text="Restore a local copy in a new tab. Your original files stay unchanged." Foreground="#b2bcc9"/>
+            <Border BorderBrush="#303842" BorderThickness="0,1,0,0" Padding="0,5,0,0">
+              <StackPanel x:Name="RecoveryFiles"/>
+            </Border>
           </StackPanel>
           <StackPanel x:Name="RecentSection" Margin="0,8,0,0">
             <Grid ColumnDefinitions="*,Auto">

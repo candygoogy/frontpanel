@@ -19,21 +19,66 @@ public sealed class NativeEditorTests
 {
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UseHeadless(new());
 
-    private static async Task InStudio(Action<MainWindow> exercise, bool start = false)
+    private static async Task InStudio(Action<MainWindow> exercise, bool start = false, string? profile = null)
     {
         var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(NativeEditorTests).Assembly);
         await session.Dispatch(() =>
         {
-            var window = new MainWindow();
+            var home = Environment.GetEnvironmentVariable("FRONTPANEL_DATA_HOME");
+            using var temp = new TestProfile(profile);
+            Environment.SetEnvironmentVariable("FRONTPANEL_DATA_HOME", temp.Path);
             try
             {
-                window.Show();
-                Layout(window);
-                if (!start) Click(window, Find<StartScreen>(window, "Start").FindControl<Button>("TryExample")!);
-                exercise(window);
+                ExerciseWindow(exercise, start);
             }
-            finally { window.Close(); }
+            finally { Environment.SetEnvironmentVariable("FRONTPANEL_DATA_HOME", home); }
         }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(15));
+    }
+
+    private sealed class TestProfile(string? path = null) : IDisposable
+    {
+        public string Path { get; } = path ?? Directory.CreateTempSubdirectory("frontpanel-studio-").FullName;
+        public void Dispose()
+        {
+            if (path == null) Directory.Delete(Path, recursive: true);
+        }
+    }
+
+    private static void ExerciseWindow(Action<MainWindow> exercise, bool start)
+    {
+        var window = new MainWindow();
+        try
+        {
+            window.Show();
+            Layout(window);
+            if (!start) Click(window, Find<StartScreen>(window, "Start").FindControl<Button>("TryExample")!);
+            exercise(window);
+        }
+        finally
+        {
+            foreach (var dialog in window.OwnedWindows.ToArray()) dialog.Close();
+            Layout(window);
+            if (window.IsVisible) window.Close();
+            Until(window, () =>
+            {
+                if (window.OwnedWindows.SingleOrDefault() is { Title: "Unsaved changes" } prompt)
+                    Answer(prompt, "Discard");
+                return !window.IsVisible;
+            });
+        }
+    }
+
+    private static void Until(Window window, Func<bool> condition) =>
+        Assert.IsTrue(SpinWait.SpinUntil(() =>
+        {
+            Layout(window);
+            return condition();
+        }, TimeSpan.FromSeconds(4)), "Studio did not settle.");
+
+    private static void Answer(Window prompt, string choice)
+    {
+        Layout(prompt);
+        Click(prompt, All<Button>(prompt).Single(b => Equals(b.Content, choice)));
     }
 
     private static void Layout(Window window)
@@ -82,6 +127,248 @@ public sealed class NativeEditorTests
         Assert.IsFalse(window.OwnedWindows.Any(), "Command dialog did not close.");
     }
 
+    private static string Profile => Environment.GetEnvironmentVariable("FRONTPANEL_DATA_HOME")!;
+    private static int TabCount(MainWindow window) => Find<StackPanel>(window, "Tabs").Children.Count;
+    private static TextBox Setting(MainWindow window, string value) =>
+        Find<StackPanel>(window, "Settings").GetVisualDescendants().OfType<TextBox>().Single(b => b.Text == value);
+
+    [TestMethod]
+    public Task TabsKeepSeparatePreviewsHistoryAndStartDrafts() => InStudio(window =>
+    {
+        var firstRun = All<RunPanel>(window).Single();
+        All<Slider>(window).Single().Value = 34;
+        Layout(window);
+        Assert.IsFalse(window.Title!.StartsWith('*'));
+        Setting(window, "Quality (CRF)").Text = "Compression";
+        Layout(window);
+        Assert.IsTrue(window.Title.StartsWith('*'));
+        Click(window, Find<Button>(window, "Compact"));
+        Submit(window, "NewCommand", "probe --level 19");
+        Assert.AreEqual(2, TabCount(window));
+        Assert.AreNotSame(firstRun, All<RunPanel>(window).Single());
+        Assert.IsFalse(Find<Button>(window, "UndoButton").IsEnabled);
+        Press(window, PhysicalKey.Tab, RawInputModifiers.Control | RawInputModifiers.Shift);
+        Assert.AreEqual("34", Token(window, 5).Content);
+        Assert.AreSame(firstRun, All<RunPanel>(window).Single());
+        Assert.IsTrue(Find<Button>(window, "Compact").Classes.Contains("active"));
+        Assert.IsNotNull(Setting(window, "Compression"));
+        Click(window, Find<Button>(window, "UndoButton"));
+        Assert.IsFalse(window.Title.StartsWith('*'));
+        Press(window, PhysicalKey.T, RawInputModifiers.Control);
+        var start = Find<StartScreen>(window, "Start");
+        Assert.IsTrue(start.IsVisible);
+        start.FindControl<TextBox>("CommandInput")!.Text = "unfinished";
+        Press(window, PhysicalKey.Tab, RawInputModifiers.Control | RawInputModifiers.Shift);
+        Assert.AreEqual("19", Token(window, 1).Content);
+        Click(window, Find<Button>(window, "Home"));
+        Assert.AreEqual("unfinished", start.FindControl<TextBox>("CommandInput")!.Text);
+        Assert.IsFalse(start.FindControl<StackPanel>("RecoverySection")!.IsVisible);
+    });
+
+    [TestMethod]
+    public Task SaveAsAndDirectSaveRespectDiskChangesAndOtherTabs() => InStudio(window =>
+    {
+        string a = Path.Combine(Profile, "first.json"), b = Path.Combine(Profile, "second.json");
+        var paths = new Queue<string?>([a, b, b, null]);
+        window.PickSavePath = _ => Task.FromResult(paths.Dequeue());
+        void Save(bool copy)
+        {
+            Press(window, PhysicalKey.S, RawInputModifiers.Control | (copy ? RawInputModifiers.Shift : 0));
+            Until(window, () => Find<Grid>(window, "Designer").IsEnabled);
+        }
+
+        Save(false);
+        var original = File.ReadAllText(a);
+        Setting(window, "Quality (CRF)").Text = "Target";
+        Save(true);
+        Assert.AreEqual(original, File.ReadAllText(a));
+        Assert.Contains("Target", File.ReadAllText(b));
+        Setting(window, "Target").Text = "Bitrate";
+        Save(false);
+        Assert.Contains("Bitrate", File.ReadAllText(b));
+        Assert.AreEqual(2, paths.Count);
+        Assert.IsFalse(window.Title!.StartsWith('*'));
+        Setting(window, "Bitrate").Text = "Local";
+        File.WriteAllText(b, original);
+        Save(false);
+        Assert.AreEqual(original, File.ReadAllText(b));
+        Assert.Contains("outside Studio", Find<TextBlock>(window, "StatusLine").Text!);
+        Assert.IsTrue(window.Title.StartsWith('*'));
+
+        void OpenRecent(int index)
+        {
+            Press(window, PhysicalKey.T, RawInputModifiers.Control);
+            var recent = Find<StartScreen>(window, "Start").FindControl<StackPanel>("RecentFiles")!;
+            Click(window, (Button)recent.Children[index]);
+            Until(window, () => Find<Grid>(window, "Designer").IsEnabled);
+        }
+
+        OpenRecent(0);
+        Assert.AreEqual(1, TabCount(window));
+        Assert.IsNotNull(Setting(window, "Local"));
+        OpenRecent(1);
+        Assert.AreEqual(2, TabCount(window));
+        Save(true);
+        Assert.Contains("another tab", Find<TextBlock>(window, "StatusLine").Text!);
+        Save(true);
+        Assert.AreEqual(original, File.ReadAllText(b));
+        Assert.IsTrue(window.Title.Contains("first.json"));
+    });
+
+    [TestMethod]
+    public Task CancelDuringExitKeepsEveryTabAndSaveCancellationKeepsRecovery() => InStudio(window =>
+    {
+        Submit(window, "NewCommand", "first 1");
+        Submit(window, "NewCommand", "second 2");
+        window.Close();
+        Layout(window);
+        Answer(window.OwnedWindows.Single(), "Discard");
+        Layout(window);
+        Answer(window.OwnedWindows.Single(), "Cancel");
+        Layout(window);
+        Assert.IsTrue(window.IsVisible);
+        Assert.AreEqual(3, TabCount(window));
+        window.PickSavePath = _ => Task.FromResult<string?>(null);
+        Press(window, PhysicalKey.W, RawInputModifiers.Control);
+        Answer(window.OwnedWindows.Single(), "Save");
+        Layout(window);
+        Assert.AreEqual(3, TabCount(window));
+        string folder = Path.Combine(Profile, "Recovery");
+        Until(window, () => Directory.GetFiles(folder, "*.json").Length == 2);
+        var saved = Path.Combine(Profile, "saved.json");
+        window.PickSavePath = _ => Task.FromResult<string?>(saved);
+        Press(window, PhysicalKey.W, RawInputModifiers.Control);
+        Answer(window.OwnedWindows.Single(), "Save");
+        Until(window, () => TabCount(window) == 2);
+        Assert.AreEqual("second", ProjectJson.Read(File.ReadAllText(saved)).Tool);
+        Assert.AreEqual(1, Directory.GetFiles(folder, "*.json").Length);
+    });
+
+    [TestMethod]
+    public async Task RecoveryOffersOnlyOrphansAndRestoresAsUnsaved()
+    {
+        using var temp = new TestProfile();
+        string folder = Directory.CreateDirectory(Path.Combine(temp.Path, "Recovery")).FullName;
+        var session = new EditorSession();
+        session.Import("probe --quality 22");
+        var orphan = Path.Combine(folder, $"{Guid.NewGuid():N}.json");
+        var locked = Path.Combine(folder, $"{Guid.NewGuid():N}.json");
+        File.WriteAllText(orphan, ProjectJson.Write(session.Design));
+        File.WriteAllText(locked, ProjectJson.Write(session.Design));
+        using var lease = new RecoveryCopy(locked);
+        lease.Acquire();
+        File.WriteAllText(Path.Combine(folder, "unknown.json"), "{}");
+        await InStudio(window =>
+        {
+            var start = Find<StartScreen>(window, "Start");
+            var list = start.FindControl<StackPanel>("RecoveryFiles")!;
+            Assert.AreEqual(1, list.Children.Count);
+            Click(window, list.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Restore")));
+            Until(window, () => !start.IsVisible);
+            Assert.AreEqual("22", Token(window, 1).Content);
+            Assert.IsTrue(window.Title!.StartsWith('*'));
+            Press(window, PhysicalKey.W, RawInputModifiers.Control);
+            Answer(window.OwnedWindows.Single(), "Discard");
+            Until(window, () => start.IsVisible);
+            Assert.IsFalse(File.Exists(orphan));
+            Assert.IsTrue(File.Exists(locked));
+        }, start: true, profile: temp.Path);
+    }
+
+    [TestMethod]
+    public Task RecoveryTracksValidEditsAndExcludesSessionValues() => InStudio(window =>
+    {
+        var label = Setting(window, "Quality (CRF)");
+        var max = Setting(window, "51");
+        foreach (var invalid in new[] { "", "0", " -1", "1.5", "2147483648", "17", "-4" })
+        {
+            max.Text = invalid;
+            Layout(window);
+            Assert.AreEqual(51d, All<Slider>(window).Single().Maximum);
+            Assert.IsFalse(window.Title!.StartsWith('*'));
+            Assert.IsTrue(All<TextBlock>(window).Any(t => t.IsVisible && t.Text?.Contains("last valid") == true));
+        }
+        max.Text = "51";
+        for (int i = 0; i < 15; i++) label.Text = $"Quality {i}";
+        string folder = Path.Combine(Profile, "Recovery");
+        Until(window, () => Directory.GetFiles(folder, "*.json").SingleOrDefault() is { } path &&
+            File.ReadAllText(path).Contains("Quality 14"));
+        var json = File.ReadAllText(Directory.GetFiles(folder, "*.json").Single());
+        Assert.IsFalse(json.Contains("input.mp4") || json.Contains("output.mp4"));
+        label.Text = "Quality (CRF)";
+        Until(window, () => Directory.GetFiles(folder, "*.json").Length == 0);
+        Assert.IsFalse(window.Title!.StartsWith('*'));
+    });
+
+    [TestMethod]
+    public Task ContextActionsTargetTheClickedFieldAndKeepOneTab() => InStudio(window =>
+    {
+        void Invoke(Control item, string title)
+        {
+            var action = item.ContextMenu!.Items.OfType<MenuItem>().Single(m => Equals(m.Header, title));
+            Assert.IsTrue(action.IsEnabled);
+            action.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            Layout(window);
+        }
+
+        Button Layer(int index) => Find<StackPanel>(window, "Layers").Children.OfType<Button>()
+            .Single(button => Equals(button.Tag, index));
+        Invoke(Layer(3), "Edit field");
+        Assert.AreEqual("Codec", Find<TextBlock>(window, "InspectorTitle").Text);
+        Invoke(Layer(3), "Move earlier");
+        Assert.AreSame(Layer(3), Find<StackPanel>(window, "Layers").Children[0]);
+        Invoke(Token(window, 3), "Unbind field");
+        Assert.IsFalse(Token(window, 3).Classes.Contains("bound"));
+        Click(window, Find<Button>(window, "UndoButton"));
+        Assert.IsTrue(Token(window, 3).Classes.Contains("bound"));
+        Submit(window, "NewCommand", "probe 1");
+        Submit(window, "NewCommand", "probe 2");
+        Assert.IsTrue(window.Title!.Contains("probe (2)"));
+        Invoke(Find<StackPanel>(window, "Tabs").Children[0], "Close other tabs");
+        Answer(window.OwnedWindows.Single(), "Discard");
+        Layout(window);
+        Answer(window.OwnedWindows.Single(), "Discard");
+        Until(window, () => TabCount(window) == 1);
+        Assert.AreEqual("Codec", Find<TextBlock>(window, "InspectorTitle").Text);
+    });
+
+    [TestMethod]
+    public async Task BrokenRecoveryCanBeDiscardedAndUnwritableProfilesStillAllowSave()
+    {
+        using var temp = new TestProfile();
+        string folder = Directory.CreateDirectory(Path.Combine(temp.Path, "Recovery")).FullName;
+        var bad = Path.Combine(folder, $"{Guid.NewGuid():N}.json");
+        File.WriteAllText(bad, "{");
+        await InStudio(window =>
+        {
+            var start = Find<StartScreen>(window, "Start");
+            var list = start.FindControl<StackPanel>("RecoveryFiles")!;
+            Button Action(string name) => list.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, name));
+            Click(window, Action("Restore"));
+            Until(window, () => start.FindControl<TextBlock>("Problem")!.IsVisible);
+            Assert.IsTrue(start.IsVisible && File.Exists(bad));
+            Click(window, Action("Discard"));
+            Answer(window.OwnedWindows.Single(), "Cancel");
+            Layout(window);
+            Assert.IsTrue(File.Exists(bad));
+            Click(window, Action("Discard"));
+            Answer(window.OwnedWindows.Single(), "Discard");
+            Until(window, () => list.Children.Count == 0);
+            Assert.IsFalse(File.Exists(bad));
+            Directory.Delete(folder);
+            File.WriteAllText(folder, "blocking file");
+            start.FindControl<TextBox>("CommandInput")!.Text = "example --help";
+            Press(window, PhysicalKey.Enter, RawInputModifiers.Control);
+            Assert.AreEqual("Recovery error", Find<TextBlock>(window, "DocumentName").Text);
+            var path = Path.Combine(temp.Path, "manual-save.json");
+            window.PickSavePath = _ => Task.FromResult<string?>(path);
+            Press(window, PhysicalKey.S, RawInputModifiers.Control);
+            Until(window, () => !window.Title!.StartsWith('*'));
+            Assert.AreEqual("example", ProjectJson.Read(File.ReadAllText(path)).Tool);
+            Assert.AreEqual("manual-save.json", Find<TextBlock>(window, "DocumentName").Text);
+        }, start: true, profile: temp.Path);
+    }
+
     [TestMethod]
     public Task StartScreenOnlyImportsOnRequest() => InStudio(window =>
     {
@@ -100,7 +387,7 @@ public sealed class NativeEditorTests
         Assert.AreEqual(ThemeVariant.Dark, Find<ThemeVariantScope>(window, "FormTheme").ActualThemeVariant);
         Assert.AreEqual("A λ", Token(window, 1).Content);
         Assert.IsFalse(Find<Button>(window, "UndoButton").IsEnabled);
-        Assert.IsFalse(Find<RunPanel>(window, "Execution").IsRunning);
+        Assert.IsFalse(All<RunPanel>(window).Single().IsRunning);
     }, start: true);
 
     [TestMethod]
@@ -123,7 +410,7 @@ public sealed class NativeEditorTests
         Click(window, example);
         Assert.IsFalse(start.IsVisible);
         Assert.AreEqual("Video Compressor", Find<TextBlock>(window, "AppTitle").Text);
-        Assert.IsFalse(Find<RunPanel>(window, "Execution").IsRunning);
+        Assert.IsFalse(All<RunPanel>(window).Single().IsRunning);
     }, start: true);
 
     [TestMethod]
@@ -149,7 +436,7 @@ public sealed class NativeEditorTests
                 Click(window, start.FindControl<Button>("ClearRecent")!);
                 Assert.IsFalse(File.Exists(history));
                 Assert.AreEqual(0, recent.Children.Count);
-            }, start: true);
+            }, start: true, profile: folder.FullName);
         }
         finally
         {
@@ -410,7 +697,8 @@ public sealed class NativeEditorTests
         Find<MenuItem>(window, "Example").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
         Layout(window);
         Assert.AreEqual("23", Token(window, 5).Content);
-        Click(window, Find<Button>(window, "UndoButton"));
+        Assert.IsFalse(Find<Button>(window, "UndoButton").IsEnabled);
+        Press(window, PhysicalKey.W, RawInputModifiers.Control);
         Assert.AreEqual("A", Token(window, 3).Content);
         Assert.IsTrue(Token(window, 3).Classes.Contains("bound"));
 
@@ -434,7 +722,7 @@ public sealed class NativeEditorTests
     [TestMethod]
     public Task RunBarStaysPutAndExplainsEmptyOutput() => InStudio(window =>
     {
-        var bar = Find<RunPanel>(window, "Execution");
+        var bar = All<RunPanel>(window).Single();
         var toggle = bar.FindControl<Button>("ToggleOutput")!;
         var before = Center(toggle, window);
         Click(window, toggle);
@@ -558,7 +846,7 @@ public sealed class NativeEditorTests
         Assert.IsFalse(Find<Grid>(dialog, "FolderRow").IsVisible);
         Click(dialog, Find<Button>(dialog, "Cancel"));
         Assert.IsFalse(window.OwnedWindows.Any());
-        Assert.IsFalse(Find<RunPanel>(window, "Execution").IsRunning);
+        Assert.IsFalse(All<RunPanel>(window).Single().IsRunning);
     });
 
     [TestMethod]
@@ -655,7 +943,7 @@ public sealed class NativeEditorTests
         Assert.IsTrue(Find<Border>(window, "Frame").Classes.Contains("dark"));
         Assert.AreEqual("Local demo", Find<TextBlock>(window, "AppTitle").Text);
         Click(window, Find<Button>(window, "PreviewMode"));
-        Assert.IsFalse(Find<RunPanel>(window, "Execution").IsRunning);
+        Assert.IsFalse(All<RunPanel>(window).Single().IsRunning);
         Click(window, Find<Button>(window, "UndoButton"));
         Assert.AreEqual("Video Compressor", Find<TextBlock>(window, "AppTitle").Text);
         Assert.AreEqual(path, Box(window, "input").GetVisualDescendants().OfType<TextBox>().Single().Text);

@@ -326,6 +326,8 @@ public sealed class EditorSession : RunSource
         DiscardDraft();
     }
 
+    internal void EndEdit() => lastEdit = null;
+
     public void Undo() => Restore(undo, redo);
     public void Redo() => Restore(redo, undo);
 

@@ -72,6 +72,7 @@ public sealed partial class MainWindow
             Select(index);
             if (SelectedId is { } id) form.FocusField(id);
         };
+        button.ContextMenu = ArgumentMenu(index);
         argumentButtons.Add(button);
         return button;
     }
@@ -85,6 +86,7 @@ public sealed partial class MainWindow
 
     private void HighlightRelated(string? id)
     {
+        if (active == null) return;
         foreach (var button in argumentButtons.Concat(Layers.Children.OfType<Button>()))
         {
             int position = (int)button.Tag!;

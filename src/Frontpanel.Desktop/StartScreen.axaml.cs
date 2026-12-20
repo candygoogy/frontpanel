@@ -58,7 +58,7 @@ public sealed partial class StartScreen : UserControl
                 Arguments.Children.Add(argument);
             }
             if (count > 24) Arguments.Children.Add(new TextBlock { Text = $"+{count - 24} more" });
-            ArgumentCount.Text = count == 1 ? "1 argument · Preview only" : $"{count} arguments · Preview only";
+            ArgumentCount.Text = (count == 1 ? "1 argument" : $"{count} arguments") + " · Local recovery after import";
         }
         catch (FormatException) { ArgumentCount.Text = "Check your command"; }
     }
@@ -112,7 +112,7 @@ public sealed partial class StartScreen : UserControl
         }
     }
 
-    private void ShowRecent()
+    internal void ShowRecent()
     {
         RecentFiles.Children.Clear();
         foreach (var path in ReadRecent())

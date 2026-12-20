@@ -6,13 +6,30 @@
         Title="Frontpanel Studio" Width="1320" Height="840" MinWidth="840" MinHeight="590"
         WindowStartupLocation="CenterScreen">
   <Window.Styles>
-    <Style Selector="TextBlock#StatusLine.error">
+    <Style Selector="TextBlock#StatusLine.error, TextBlock#DocumentName.error">
       <Setter Property="Foreground" Value="{DynamicResource DangerInk}"/>
     </Style>
   </Window.Styles>
-  <Panel>
-    <local:StartScreen x:Name="Start"/>
-    <Grid x:Name="Designer" IsVisible="False" RowDefinitions="Auto,Auto,*,Auto,Auto">
+  <Grid RowDefinitions="Auto,*">
+    <Border x:Name="TabBar" IsVisible="False" Background="#101318" BorderBrush="{DynamicResource PanelLine}"
+            BorderThickness="0,0,0,1" Padding="10,0">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+        <Button x:Name="Home" Classes="flat" ToolTip.Tip="Start screen (Ctrl+T)" AutomationProperties.Name="Start screen">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Path Classes="glyph" Data="M2 8L9 2 16 8V16H11V10H7V16H2Z"/>
+            <TextBlock Text="Start" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="Tabs" Orientation="Horizontal" Spacing="2"/>
+        </ScrollViewer>
+        <Button Grid.Column="2" x:Name="AddTab" Classes="flat" ToolTip.Tip="New command (Ctrl+N)" AutomationProperties.Name="New command">
+          <Path Classes="glyph" Data="M2 9H16 M9 2V16"/>
+        </Button>
+      </Grid>
+    </Border>
+    <local:StartScreen Grid.Row="1" x:Name="Start"/>
+    <Grid Grid.Row="1" x:Name="Designer" IsVisible="False" RowDefinitions="Auto,Auto,*,Auto,Auto">
       <Border x:Name="Toolbar" BorderBrush="{DynamicResource PanelLine}" BorderThickness="0,0,0,1" Padding="16,5">
         <Grid ColumnDefinitions="*,Auto,*">
           <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -24,6 +41,11 @@
                   <MenuItem x:Name="NewCommand" Header="New command…" InputGesture="Ctrl+N"/>
                   <MenuItem x:Name="OpenButton" Header="Open design…" InputGesture="Ctrl+O"/>
                   <MenuItem x:Name="Example" Header="Load Video Compressor example"/>
+                  <Separator/>
+                  <MenuItem x:Name="SaveMenu" Header="Save" InputGesture="Ctrl+S"/>
+                  <MenuItem x:Name="SaveAs" Header="Save as…" InputGesture="Ctrl+Shift+S"/>
+                  <MenuItem x:Name="StartMenu" Header="Start screen" InputGesture="Ctrl+T"/>
+                  <MenuItem x:Name="CloseTab" Header="Close tab" InputGesture="Ctrl+W"/>
                   <Separator/>
                   <MenuItem x:Name="JsonButton" Header="View design JSON…"/>
                 </MenuFlyout>
@@ -169,10 +191,10 @@
       <Border Grid.Row="3" Padding="18,6" BorderBrush="{DynamicResource PanelLine}" BorderThickness="0,1,0,0">
         <Grid ColumnDefinitions="*,Auto">
           <TextBlock x:Name="StatusLine" Classes="note" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-          <TextBlock Grid.Column="1" x:Name="DocumentName" MaxWidth="220" TextTrimming="CharacterEllipsis" Foreground="#aab5c2" FontSize="13" Margin="12,0,0,0"/>
+          <TextBlock Grid.Column="1" x:Name="DocumentName" MaxWidth="220" TextTrimming="CharacterEllipsis" Classes="note" FontSize="13" Margin="12,0,0,0"/>
         </Grid>
       </Border>
-      <local:RunPanel Grid.Row="4" x:Name="Execution"/>
+      <ContentControl Grid.Row="4" x:Name="ExecutionHost" HorizontalContentAlignment="Stretch"/>
     </Grid>
-  </Panel>
+  </Grid>
 </Window>

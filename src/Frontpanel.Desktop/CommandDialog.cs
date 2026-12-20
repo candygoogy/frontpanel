@@ -39,16 +39,17 @@ public sealed partial class MainWindow
 
     private async void ShowCommand(bool fresh)
     {
-        var selectedField = SelectedId;
+        var selectedField = fresh ? null : SelectedId;
+        var target = fresh ? new EditorSession() : editor;
         var title = fresh ? "New command" : "Edit command";
         var body = new StackPanel { Margin = new Thickness(22), Spacing = 14 };
         var dialog = Dialog(title, body);
         var text = new TextBox
         {
-            Text = fresh ? "" : editor.CommandText, PlaceholderText = "Paste one command, including the executable",
+            Text = fresh ? "" : target.CommandText, PlaceholderText = "Paste one command, including the executable",
             TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, FontFamily = "Consolas", Height = 104
         };
-        var message = Note(fresh ? "Import replaces the current form. Undo restores it." : "Edit values or map fields to new arguments.");
+        var message = Note(fresh ? "Opens a new tab with local recovery. Remove secrets before importing." : "Edit values or map fields to new arguments.");
         var mapping = new StackPanel { Spacing = 10 };
         var destinations = new Dictionary<string, ComboBox>();
         var confirm = new Button { Content = fresh ? "Import" : "Apply", HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -65,7 +66,7 @@ public sealed partial class MainWindow
             if (e.Property != TextBox.TextProperty) return;
             mapping.Children.Clear();
             destinations.Clear();
-            editor.DiscardDraft();
+            target.DiscardDraft();
             message.Text = "";
             confirm.Content = fresh ? "Import" : "Apply";
         };
@@ -80,15 +81,15 @@ public sealed partial class MainWindow
         }, RoutingStrategies.Tunnel);
         bool accepted = false;
         await dialog.ShowDialog(this);
-        if (!accepted) editor.DiscardDraft();
+        if (!accepted) target.DiscardDraft();
         else
         {
             if (fresh)
             {
-                Execution.ResetOutput();
-                selected = Project.Arguments.Length == 0 ? -1 : 0;
+                AddDocument(target);
+                return;
             }
-            else if (selectedField != null) selected = editor.Position(selectedField);
+            else if (selectedField != null) selected = target.Position(selectedField);
             preview = false;
             RenderEditor();
         }
@@ -97,10 +98,10 @@ public sealed partial class MainWindow
         {
             try
             {
-                if (fresh) editor.Import(text.Text ?? "");
-                else if (editor.Status == DraftStatus.NeedsMapping)
-                    editor.ResolveDraft(destinations.ToDictionary(pair => pair.Key, pair => pair.Value.SelectedIndex - 1));
-                else editor.ApplyDraft(text.Text ?? "");
+                if (fresh) target.Import(text.Text ?? "");
+                else if (target.Status == DraftStatus.NeedsMapping)
+                    target.ResolveDraft(destinations.ToDictionary(pair => pair.Key, pair => pair.Value.SelectedIndex - 1));
+                else target.ApplyDraft(text.Text ?? "");
             }
             catch (FormatException error)
             {
@@ -108,22 +109,22 @@ public sealed partial class MainWindow
                 message.Foreground = Brush.Parse("#ff9e99");
                 return;
             }
-            if (editor.Status == DraftStatus.Valid)
+            if (target.Status == DraftStatus.Valid)
             {
                 accepted = true;
                 dialog.Close();
                 return;
             }
             message.Foreground = Brush.Parse("#ff9e99");
-            message.Text = editor.DraftError;
-            if (editor.Pending is not { } pending || destinations.Count > 0) return;
+            message.Text = target.DraftError;
+            if (target.Pending is not { } pending || destinations.Count > 0) return;
             confirm.Content = "Apply mapping";
             var options = pending.Arguments.Select((arg, i) => $"#{i + 1}   {arg}").Prepend("Remove binding").ToArray();
             foreach (var field in Project.Fields)
             {
                 var choice = new ComboBox { ItemsSource = options, PlaceholderText = "Select argument" };
                 destinations.Add(field.Id, choice);
-                mapping.Children.Add(Labeled($"{field.Label}   ·   #{editor.Position(field.Id) + 1}", choice));
+                mapping.Children.Add(Labeled($"{field.Label}   ·   #{target.Position(field.Id) + 1}", choice));
             }
         }
     }

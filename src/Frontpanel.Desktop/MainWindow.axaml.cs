@@ -16,7 +16,8 @@ public sealed partial class MainWindow : Window
     private static readonly string[] Colors = ["#3855e5", "#8140cd", "#ce376a", "#b85211", "#05836f"];
     private static readonly string[] Kinds = ["text", "openFile", "saveFile", "integer", "choice", "checkbox"];
     private static readonly string[] Labels = ["Text", "Open file", "Save file", "Integer slider", "Choice", "Checkbox switch"];
-    private readonly EditorSession editor = new();
+    private EditorSession editor => active!.Editor;
+    private RunPanel Execution => active!.Execution;
     private FormPreview form = null!;
     private int selected = -1;
     private bool preview;
@@ -32,12 +33,13 @@ public sealed partial class MainWindow : Window
         ConfigureAuthoring();
         Start.Import += command =>
         {
-            editor.Import(command);
-            selected = Project.Arguments.Length > 0 ? 0 : -1;
-            RenderEditor();
+            var session = new EditorSession();
+            session.Import(command);
+            AddDocument(session);
+            Start.CommandInput.Text = "";
         };
         Start.Example += LoadExample;
-        Start.Open += path => ProjectFile(false, path);
+        Start.Open += OpenDesign;
         Opened += (_, _) => Start.CommandInput.Focus();
         NewCommand.Click += (_, _) => ShowCommand(true);
         EditCommand.Click += (_, _) => ShowCommand(false);
@@ -91,17 +93,9 @@ public sealed partial class MainWindow : Window
 
     private void LoadExample()
     {
-        bool firstLaunch = Start.IsVisible;
-        editor.LoadExample();
-        if (firstLaunch)
-        {
-            savedProject = Project;
-            savedName = "Video Compressor example";
-        }
-        Execution.ResetOutput();
-        selected = editor.Position("quality");
-        preview = false;
-        RenderEditor();
+        var session = new EditorSession();
+        session.LoadExample();
+        AddDocument(session, example: true);
     }
 
     private void UpdateSidebar()
@@ -121,13 +115,24 @@ public sealed partial class MainWindow : Window
 
     private void Shortcut(object? sender, KeyEventArgs e)
     {
-        if (e.KeyModifiers != KeyModifiers.Control || !Toolbar.IsEnabled) return;
+        if (busy || !Toolbar.IsEnabled) return;
+        bool shift = e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift);
+        if (!shift && e.KeyModifiers != KeyModifiers.Control) return;
+        if (e.Key == Key.Tab && documents.Count != 0)
+        {
+            int index = active == null ? (shift ? documents.Count - 1 : 0)
+                : (documents.IndexOf(active) + (shift ? -1 : 1) + documents.Count) % documents.Count;
+            ActivateDocument(documents[index]);
+            e.Handled = true;
+            return;
+        }
+        if (shift && (active == null || e.Key != Key.S)) return;
         if (Start.IsVisible)
         {
             switch (e.Key)
             {
                 case Key.Enter: Start.Submit(); break;
-                case Key.O: ProjectFile(false); break;
+                case Key.O: OpenDesign(); break;
                 case Key.N: Start.CommandInput.Focus(); break;
                 default: return;
             }
@@ -137,8 +142,10 @@ public sealed partial class MainWindow : Window
         switch (e.Key)
         {
             case Key.N: ShowCommand(true); break;
-            case Key.S: ProjectFile(true); break;
-            case Key.O: ProjectFile(false); break;
+            case Key.S: SaveDesign(shift); break;
+            case Key.T: ActivateDocument(null); break;
+            case Key.W: CloseDocuments([active!]); break;
+            case Key.O: OpenDesign(); break;
             case Key.E: ShowCommand(false); break;
             case Key.Z when e.Source is not TextBox: History(false); break;
             case Key.Y when e.Source is not TextBox: History(true); break;
@@ -165,7 +172,6 @@ public sealed partial class MainWindow : Window
         if (Start.IsVisible)
         {
             Start.IsVisible = false;
-            Start.CommandInput.Text = "";
             Designer.IsVisible = true;
         }
         selected = Math.Clamp(selected, -1, Project.Arguments.Length - 1);
@@ -173,7 +179,6 @@ public sealed partial class MainWindow : Window
         Inspector.IsVisible = !preview;
         DesignMode.Classes.Set("active", !preview);
         PreviewMode.Classes.Set("active", preview);
-        Title = $"{Project.Name} · Frontpanel Studio";
         AppTitle.Text = Project.Name;
         ToolName.Text = ">_ " + Project.Tool;
         ToolTip.SetTip(ToolName, Project.Tool);
@@ -227,7 +232,11 @@ public sealed partial class MainWindow : Window
             ToolTip.SetTip(layer, field.Label);
             Avalonia.Automation.AutomationProperties.SetName(layer, $"{field.Label}, {type}, {key.Text}");
             layer.Click += (_, _) => { Select(index); form.FocusField(id); };
-            if (index >= 0) LinkHover(layer, id);
+            if (index >= 0)
+            {
+                LinkHover(layer, id);
+                layer.ContextMenu = ArgumentMenu(index);
+            }
             Layers.Children.Add(layer);
         }
     }
@@ -266,8 +275,8 @@ public sealed partial class MainWindow : Window
         RedoButton.IsEnabled = editor.CanRedo;
         ExportButton.IsEnabled = JsonButton.IsEnabled = SaveButton.IsEnabled = editor.CanUseDesign;
         Execution.Refresh();
-        DocumentName.Text = Project == savedProject ? savedName : "Unsaved design";
-        ToolTip.SetTip(DocumentName, DocumentName.Text);
+        active!.Observe();
+        UpdateCaption();
         if (editor.InputError is { } error) ShowHint(error, error: true);
         else if (preview) ShowHint("Preview values stay local. Save includes only the design and explicit defaults.");
         else if (SelectedId == null) ShowHint("Choose a control in the inspector to turn this argument into a field.");
@@ -353,6 +362,7 @@ public sealed partial class MainWindow : Window
             _ => field.Default.GetRawText()
         }, PlaceholderText = "No default" };
         var error = Note("");
+        error.TextWrapping = TextWrapping.Wrap;
         error.Foreground = Brush.Parse("#ff9e99");
         error.IsVisible = false;
 
@@ -401,17 +411,41 @@ public sealed partial class MainWindow : Window
                 string type = Kinds[kind.SelectedIndex];
                 string name = id ?? NextId();
                 bool integer = type == "integer";
+                if (string.IsNullOrWhiteSpace(label.Text))
+                    throw new FormatException("Enter a label for this control.");
                 var defaultText = initial.Text ?? "";
+                int? minimum = integer ? ParseNumber(min.Text, "Minimum") : null;
+                int? maximum = integer ? ParseNumber(max.Text, "Maximum") : null;
+                if (minimum > maximum)
+                    throw new FormatException("Set Maximum to at least " + minimum + " or lower Minimum.");
+                string[]? choices = type == "choice" ? (options.Text ?? "").ReplaceLineEndings("\n").Split('\n') : null;
+                if (choices != null)
+                {
+                    if (choices.Distinct(StringComparer.Ordinal).Count() != choices.Length)
+                        throw new FormatException("Remove duplicate options. Put each choice on its own line.");
+                    if (defaultText != "" && !choices.Contains(defaultText))
+                        throw new FormatException("Use a listed option as the default or clear the default.");
+                    if (!choices.Contains(editor.Token(index)))
+                        throw new FormatException("Keep the current value in Options or change the preview value first.");
+                }
+                int? defaultNumber = null;
+                if (integer)
+                {
+                    if (defaultText != "") defaultNumber = ParseNumber(defaultText, "Default value");
+                    if (defaultNumber < minimum || defaultNumber > maximum)
+                        throw new FormatException($"Set the default between {minimum} and {maximum} or clear it.");
+                    int current = ParseNumber(editor.Token(index), "Current value");
+                    if (current < minimum || current > maximum)
+                        throw new FormatException($"Include the current value ({current}) in the range or change it in the preview.");
+                }
                 JsonElement defaultValue = defaultText == "" ? default : type switch
                 {
-                    "integer" => JsonSerializer.SerializeToElement(ParseNumber(defaultText)),
+                    "integer" => JsonSerializer.SerializeToElement(defaultNumber),
                     "checkbox" when defaultText is "true" or "false" => JsonSerializer.SerializeToElement(defaultText == "true"),
                     "checkbox" => throw new FormatException("Use true or false for the default."),
                     _ => JsonSerializer.SerializeToElement(defaultText)
                 };
-                var next = new Field(name, type, label.Text ?? "", integer ? ParseNumber(min.Text) : null,
-                    integer ? ParseNumber(max.Text) : null,
-                    type == "choice" ? (options.Text ?? "").ReplaceLineEndings("\n").Split('\n') : null, defaultValue);
+                var next = new Field(name, type, label.Text, minimum, maximum, choices, defaultValue);
                 editor.Bind(index, next, edit);
                 if (edit == null)
                 {
@@ -428,7 +462,7 @@ public sealed partial class MainWindow : Window
             }
             catch (FormatException ex)
             {
-                error.Text = ex.Message + " The last valid settings still apply.";
+                error.Text = ex.Message + (field == null ? "" : " The last valid settings still apply.");
                 error.IsVisible = true;
             }
         }
@@ -490,9 +524,9 @@ public sealed partial class MainWindow : Window
         return $"field{n}";
     }
 
-    private static int ParseNumber(string? text) =>
+    private static int ParseNumber(string? text, string field) =>
         int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var n)
-            ? n : throw new FormatException("Enter a whole number.");
+            ? n : throw new FormatException($"Enter a whole number for {field}.");
 
     private static Grid Pair(Control left, Control right)
     {
