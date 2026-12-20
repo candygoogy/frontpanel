@@ -132,6 +132,31 @@ public sealed class NativeEditorTests
     });
 
     [TestMethod]
+    public Task ExportReviewShowsPortableDataOnly() => InStudio(window =>
+    {
+        window.Width = 840;
+        Layout(window);
+        var button = Find<Button>(window, "ExportButton");
+        var mode = Find<Button>(window, "PreviewMode");
+        var undo = Find<Button>(window, "UndoButton");
+        Assert.IsTrue(Center(undo, window).X - undo.Bounds.Width / 2 >= Center(mode, window).X + mode.Bounds.Width / 2);
+        var input = Box(window, "input").GetVisualDescendants().OfType<TextBox>().Single();
+        input.Text = "private-session-path.mp4";
+        All<Slider>(window).Single().Value = 28;
+        Layout(window);
+        Click(window, button);
+        var dialog = window.OwnedWindows.Single();
+        Layout(dialog);
+        var review = Find<TextBox>(dialog, "Review").Text!;
+        Assert.IsTrue(review.Contains("-crf") && review.Contains("23") && review.Contains("libx265"));
+        Assert.IsFalse(review.Contains("private-session-path") || review.Contains("output.mp4"));
+        Assert.IsFalse(Find<Button>(dialog, "Publish").IsEnabled);
+        Click(dialog, Find<Button>(dialog, "Cancel"));
+        Assert.IsFalse(window.OwnedWindows.Any());
+        Assert.IsFalse(Find<RunPanel>(window, "Execution").IsRunning);
+    });
+
+    [TestMethod]
     public Task FileDropAndAppearanceStayInTheDesigner() => InStudio(window =>
     {
         var path = ProcessRunnerTests.ProbePath;

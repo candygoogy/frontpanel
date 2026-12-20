@@ -30,6 +30,7 @@
           </Button>
           <Button x:Name="JsonButton" Content="JSON" ToolTip.Tip="View portable design"/>
           <Button x:Name="Example" Content="Example" ToolTip.Tip="Load the video compressor example"/>
+          <Button x:Name="ExportButton" Classes="primary" Content="Export" ToolTip.Tip="Export a Windows desktop app"/>
         </StackPanel>
       </Grid>
     </Border>

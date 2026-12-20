@@ -43,6 +43,7 @@ public sealed partial class RunPanel : UserControl
         ChooseTool.Content = path == null ? "Choose tool" : "Change tool";
         Resolved.Text = path == null ? $"Select a trusted executable for {editor.Design.Tool}."
             : editor.Preview is { } preview ? CommandLine.Format(new(path, preview.Arguments)) : path;
+        ToolTip.SetTip(Resolved, Resolved.Text);
         RunButton.IsEnabled = path != null && editor.Preview != null && editor.CanUseDesign && !IsRunning;
     }
 

@@ -42,6 +42,7 @@ public sealed partial class MainWindow : Window
             RenderEditor();
         };
         JsonButton.Click += (_, _) => ShowJson();
+        ExportButton.Click += async (_, _) => await new ExportDialog().ShowFor(this, Project);
         DesignMode.Click += (_, _) => SetMode(false);
         PreviewMode.Click += (_, _) => SetMode(true);
         UndoButton.Click += (_, _) => History(false);
@@ -231,7 +232,7 @@ public sealed partial class MainWindow : Window
         }
         UndoButton.IsEnabled = editor.CanUndo;
         RedoButton.IsEnabled = editor.CanRedo;
-        JsonButton.IsEnabled = SaveButton.IsEnabled = editor.CanUseDesign;
+        ExportButton.IsEnabled = JsonButton.IsEnabled = SaveButton.IsEnabled = editor.CanUseDesign;
         Execution.Refresh();
         DocumentName.Text = Project == savedProject ? savedName : "Unsaved design";
         StatusLine.Text = editor.InputError ?? (preview ? "Preview values stay in this session. Save includes the design and explicit defaults." :

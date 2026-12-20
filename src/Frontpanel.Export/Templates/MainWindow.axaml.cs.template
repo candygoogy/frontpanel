@@ -15,6 +15,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Height = Math.Clamp(240 + model.Design.Rows.Length * 88, 380, 780);
         Title = Heading.Text = model.Design.Name;
         ToolName.Text = model.Tool;
         RequestedThemeVariant = model.Design.Theme switch

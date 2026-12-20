@@ -3,6 +3,7 @@
 .gitignore text eol=lf
 *.cs text eol=lf
 *.axaml text eol=lf
+*.template text eol=lf
 *.csproj text eol=lf
 *.props text eol=lf
 *.targets text eol=lf

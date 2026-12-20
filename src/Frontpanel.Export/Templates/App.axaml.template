@@ -2,15 +2,40 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="GeneratedApp.App">
   <Application.Resources>
-    <FontFamily x:Key="FormFont">avares://App/Assets#DM Sans 9pt, Segoe UI</FontFamily>
-    <Color x:Key="SystemAccentColor">#3855e5</Color>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="Surface">White</SolidColorBrush>
+          <SolidColorBrush x:Key="InputFill">White</SolidColorBrush>
+          <SolidColorBrush x:Key="InputLine">#d6dae3</SolidColorBrush>
+          <SolidColorBrush x:Key="Ink">#20283a</SolidColorBrush>
+          <SolidColorBrush x:Key="Muted">#606979</SolidColorBrush>
+          <SolidColorBrush x:Key="AccentInk">#3855e5</SolidColorBrush>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="Surface">#1c2433</SolidColorBrush>
+          <SolidColorBrush x:Key="InputFill">#2b3445</SolidColorBrush>
+          <SolidColorBrush x:Key="InputLine">#536075</SolidColorBrush>
+          <SolidColorBrush x:Key="Ink">#edf2fc</SolidColorBrush>
+          <SolidColorBrush x:Key="Muted">#bfc9df</SolidColorBrush>
+          <SolidColorBrush x:Key="AccentInk">#92a7ff</SolidColorBrush>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <FontFamily x:Key="FormFont">avares://App/Assets#DM Sans 9pt, Segoe UI</FontFamily>
+      <Color x:Key="SystemAccentColor">#3855e5</Color>
+    </ResourceDictionary>
   </Application.Resources>
   <Application.Styles>
     <FluentTheme />
     <Style Selector="Window">
       <Setter Property="FontFamily" Value="{StaticResource FormFont}"/>
       <Setter Property="FontSize" Value="14"/>
-      <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundAltHighBrush}"/>
+      <Setter Property="Background" Value="{DynamicResource Surface}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+    </Style>
+    <Style Selector="TextBlock.note">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
     </Style>
     <Style Selector="TextBlock.label">
       <Setter Property="FontWeight" Value="SemiBold"/>
@@ -18,6 +43,9 @@
     </Style>
     <Style Selector="Button, TextBox, ComboBox">
       <Setter Property="MinHeight" Value="36"/>
+      <Setter Property="Background" Value="{DynamicResource InputFill}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource InputLine}"/>
       <Setter Property="CornerRadius" Value="7"/>
     </Style>
     <Style Selector="ComboBox">
@@ -26,6 +54,10 @@
     <Style Selector="Button">
       <Setter Property="Padding" Value="14,6"/>
       <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.flat">
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Padding" Value="8,4"/>
     </Style>
     <Style Selector="Button.primary">
       <Setter Property="Foreground" Value="White"/>

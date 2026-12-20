@@ -186,8 +186,14 @@ public static class ProjectEmitter
                     "checkbox" => $"<CheckBox x:Name=\"Input{n}\"/>",
                     "integer" => $$"""
                         <Grid ColumnDefinitions="*,72" ColumnSpacing="14">
-                          <Slider x:Name="Input{{n}}" IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1"/>
-                          <TextBox Grid.Column="1" x:Name="Number{{n}}" TextAlignment="Center" VerticalAlignment="Center"/>
+                          <StackPanel>
+                            <Slider x:Name="Input{{n}}" IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" Foreground="{DynamicResource AccentInk}"/>
+                            <Grid>
+                              <TextBlock Text="{{Number(project.Fields[i].Min)}}" Classes="note"/>
+                              <TextBlock Text="{{Number(project.Fields[i].Max)}}" Classes="note" HorizontalAlignment="Right"/>
+                            </Grid>
+                          </StackPanel>
+                          <TextBox Grid.Column="1" x:Name="Number{{n}}" Foreground="{DynamicResource AccentInk}" Margin="0,6,0,0" TextAlignment="Center" VerticalAlignment="Top"/>
                         </Grid>
                         """,
                     "openFile" or "saveFile" => $$"""
