@@ -19,5 +19,6 @@
     <AvaloniaResource Include="Assets/*.ttf" />
     <AvaloniaResource Include="Assets/App.ico" />
     <None Update="Assets/OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

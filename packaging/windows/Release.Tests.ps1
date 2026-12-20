@@ -34,6 +34,8 @@ Describe "Windows distribution $Version" {
     It 'includes a runtime, native rendering dependencies and notices' {
         $config = Get-Content -Raw -LiteralPath (Join-Path $extract 'Frontpanel.Desktop.runtimeconfig.json') | ConvertFrom-Json
         $config.runtimeOptions.includedFrameworks.name | Should -Contain 'Microsoft.NETCore.App'
+        (Get-Content -Raw -LiteralPath (Join-Path $extract 'LICENSE.txt')).Trim() |
+            Should -BeExactly (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '..\..\LICENSE')).Trim()
         foreach ($file in 'coreclr.dll','hostfxr.dll','hostpolicy.dll','Frontpanel.Desktop.dll','Frontpanel.Export.dll',
                           'libSkiaSharp.dll','libHarfBuzzSharp.dll','Assets\OFL.txt','Notices\MIT.txt',
                           'Notices\Microsoft.NETCore.App.Runtime.win-x64-*-THIRD-PARTY-NOTICES.txt',

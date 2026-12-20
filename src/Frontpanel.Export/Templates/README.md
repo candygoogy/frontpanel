@@ -34,4 +34,6 @@ Edit the `Arguments` list to change argument order. A literal contributes a fixe
 
 Source edits are independent of the original design. Keep your changes in version control. Export later versions into a fresh folder and compare them before merging.
 
-See [dependency notices](THIRD-PARTY-NOTICES.md).
+## Distribution
+
+The code supplied by Frontpanel uses the [MIT license](App/LICENSE.txt). Keep that notice with copies of the code. Your command-line tool is a separate dependency. Review the [third-party notices](THIRD-PARTY-NOTICES.md) and include the applicable notices when distributing your own build.

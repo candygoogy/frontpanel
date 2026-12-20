@@ -1,0 +1,41 @@
+name: Bug report
+description: Report a problem with Studio, a generated app or installation.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security issues, follow SECURITY.md. Use a minimal example with invented filenames and values.
+        Remove credentials, private paths and personal data from screenshots and logs.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did the problem happen?
+      options:
+        - Setup or upgrade
+        - Studio
+        - Export
+        - Exported desktop app
+        - Exported source project
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Studio version, Windows version and installation method
+      placeholder: Studio version or commit, Windows build, installer / portable / source
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Can you reproduce the problem with the Video Compressor example?
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior
+      description: Include the exact error message after removing sensitive information.
+    validations:
+      required: true

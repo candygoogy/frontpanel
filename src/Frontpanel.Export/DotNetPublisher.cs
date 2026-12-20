@@ -77,7 +77,20 @@ internal static class DotNetPublisher
         }
 
         string message = string.Join(Environment.NewLine, await logs.ConfigureAwait(false)).Trim();
-        if (process.ExitCode == 0) return;
+        if (process.ExitCode == 0)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            try
+            {
+                DependencyNotices.Write(Path.Combine(root, "publish"), "App",
+                    Path.Combine(root, "App", "obj", "project.assets.json"));
+            }
+            catch (Exception ex) when (ex is System.Text.Json.JsonException or System.Xml.XmlException or KeyNotFoundException)
+            {
+                throw new InvalidOperationException("Could not read package metadata for dependency notices.", ex);
+            }
+            return;
+        }
         var hint = message.Contains("NU1") || message.Contains("restore", StringComparison.OrdinalIgnoreCase)
             ? "Check access to nuget.org and the installed .NET 10 SDK."
             : "Check the .NET 10 SDK and available disk space.";

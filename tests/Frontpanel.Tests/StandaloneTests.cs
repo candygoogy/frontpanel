@@ -96,6 +96,28 @@ public sealed class StandaloneTests
     }
 
     [TestMethod]
+    public void MissingPackageLicenseCannotBorrowTheRuntimeLicense()
+    {
+        var assets = Path.Combine(folder.FullName, "project.assets.json");
+        var roots = new Dictionary<string, object> { [folder.FullName] = new { } };
+        File.WriteAllText(assets, System.Text.Json.JsonSerializer.Serialize(new { packageFolders = roots }));
+        File.WriteAllText(Path.Combine(folder.FullName, "App.deps.json"), """
+            {"libraries":{
+              "runtimepack.Test/1":{"type":"runtimepack"},
+              "Other/2":{"type":"package","path":"other/2"}
+            }}
+            """);
+        var runtime = folder.CreateSubdirectory("Test/1");
+        File.WriteAllText(Path.Combine(runtime.FullName, "LICENSE.txt"), "The MIT License (MIT)");
+        var other = folder.CreateSubdirectory("other/2");
+        File.WriteAllText(Path.Combine(other.FullName, "Other.nuspec"), """
+            <package><metadata><license>Custom</license><copyright>Example</copyright></metadata></package>
+            """);
+        var error = Assert.Throws<InvalidOperationException>(() => DependencyNotices.Write(folder.FullName, "App", assets));
+        StringAssert.Contains(error.Message, "Other/2");
+    }
+
+    [TestMethod]
     public async Task ZipRunsOutsideWorkspace()
     {
         File.WriteAllText(Path.Combine(folder.FullName, "Directory.Build.targets"), "<invalid/>");
@@ -123,6 +145,13 @@ public sealed class StandaloneTests
         foreach (var name in new[] { "App.dll", "App.runtimeconfig.json", "coreclr.dll",
             "hostfxr.dll", "System.Private.CoreLib.dll", "Assets/OFL.txt" })
             Assert.IsTrue(File.Exists(Path.Combine(extracted, name)), name);
+        var notices = Path.Combine(extracted, "Notices");
+        CollectionAssert.AreEqual(tree.Files["App/LICENSE.txt"].ToArray(), File.ReadAllBytes(Path.Combine(extracted, "LICENSE.txt")));
+        Assert.IsTrue(File.Exists(Path.Combine(notices, "MIT.txt")), "Missing dependency notices");
+        StringAssert.Contains(File.ReadAllText(Path.Combine(notices, "MIT.txt")), "Avalonia/");
+        foreach (var package in new[] { "Microsoft.NETCore.App.Runtime.win-x64", "SkiaSharp.NativeAssets.Win32",
+            "HarfBuzzSharp.NativeAssets.Win32" })
+            Assert.AreEqual(1, Directory.GetFiles(notices, package + "-*-THIRD-PARTY-NOTICES.txt").Length, package);
         foreach (var file in Directory.EnumerateFiles(extracted, "*", SearchOption.AllDirectories))
         {
             Assert.IsFalse(Path.GetExtension(file) is ".cs" or ".csproj" or ".axaml" or ".pdb" or ".log" or ".mp4", file);

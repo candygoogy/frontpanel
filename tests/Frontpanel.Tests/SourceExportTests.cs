@@ -43,7 +43,7 @@ public sealed class SourceExportTests
         foreach (var (path, data) in files)
             CollectionAssert.AreEqual(data.ToArray(), File.ReadAllBytes(Path.Combine(Target, path)), path);
         Assert.AreEqual(files.Count, Directory.GetFiles(Path.Combine(Target, "App"), "*", SearchOption.AllDirectories).Length);
-        foreach (var path in new[] { "README.md", "THIRD-PARTY-NOTICES.md", "Tests/Tests.csproj", "Tests/ArgumentTests.cs" })
+        foreach (var path in new[] { "README.md", "THIRD-PARTY-NOTICES.md", "App/LICENSE.txt", "Tests/Tests.csproj", "Tests/ArgumentTests.cs" })
             Assert.IsTrue(File.Exists(Path.Combine(Target, path)), path);
         var handEdit = Path.Combine(Target, "App", "MainWindow.axaml");
         File.WriteAllText(handEdit, "keep");

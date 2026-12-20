@@ -14,5 +14,6 @@
                       LogicalName="Shared/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../Frontpanel.Desktop/Assets/DMSans.ttf;../Frontpanel.Desktop/Assets/OFL.txt"
                       LogicalName="Shared/Assets/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../LICENSE" LogicalName="Shared/LICENSE.txt" />
   </ItemGroup>
 </Project>

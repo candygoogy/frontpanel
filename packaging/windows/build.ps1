@@ -24,45 +24,8 @@ $artifacts = Join-Path $root 'artifacts\windows'
 $destination = Join-Path $artifacts $Version
 if (Test-Path -LiteralPath $destination) { throw "Release folder already exists: $destination" }
 
-# Copy upstream notices for the packages that actually shipped, including native dependencies.
-function Write-DependencyNotice([string]$Payload, [string]$AssetsFile) {
-    $assets = Get-Content -Raw -LiteralPath $AssetsFile | ConvertFrom-Json -AsHashtable
-    $deps = Get-Content -Raw -LiteralPath (Join-Path $Payload 'Frontpanel.Desktop.deps.json') | ConvertFrom-Json -AsHashtable
-    $notices = [IO.Directory]::CreateDirectory((Join-Path $Payload 'Notices')).FullName
-    $mit = [Collections.Generic.List[string]]::new()
-    foreach ($entry in $deps.libraries.GetEnumerator()) {
-        $package = $entry.Value
-        if ($package.type -eq 'project') { continue }
-        $relative = if ($package.type -eq 'runtimepack') {
-            $entry.Key.Substring('runtimepack.'.Length)
-        } else { $package.path }
-        $folder = $assets.packageFolders.Keys | ForEach-Object { Join-Path $_ $relative } |
-            Where-Object { Test-Path -LiteralPath $_ -PathType Container } | Select-Object -First 1
-        if (!$folder) { throw "Missing package: $relative" }
-        $name = $relative.Replace('/', '-')
-        $files = @(Get-ChildItem -LiteralPath $folder -File | Where-Object Name -Match '^(license|third-party-notices)(\.txt)?$')
-        foreach ($file in $files) {
-            $target = Join-Path $notices "$name-$($file.BaseName).txt"
-            Copy-Item -LiteralPath $file.FullName -Destination $target
-            if ($package.type -eq 'runtimepack' -and $file.BaseName -eq 'LICENSE') {
-                $runtimeLicense = $target
-            }
-        }
-        if ($files.Count -gt 0 -and $files.BaseName -contains 'LICENSE') { continue }
-        $spec = Get-ChildItem -LiteralPath $folder -Filter '*.nuspec' -File
-        $meta = ([xml](Get-Content -Raw -LiteralPath $spec.FullName)).package.metadata
-        if ($meta.license.InnerText -ne 'MIT' -or !$meta.copyright) { throw "Review license for $name" }
-        $mit.Add("$($entry.Key)  $($meta.copyright)")
-    }
-    $terms = Get-Content -Raw -LiteralPath $runtimeLicense
-    if (!$terms.Contains('The MIT License (MIT)')) { throw 'Review runtime license terms.' }
-    Set-Content -LiteralPath (Join-Path $notices 'MIT.txt') -Encoding utf8 -Value @(
-        'The following packages also use the MIT license.'
-        $mit
-        ''
-        $terms
-    )
-}
+# Use the same dependency notices as Studio's standalone exports.
+Add-Type -LiteralPath (Join-Path $root 'src\Frontpanel.Export\DependencyNotices.cs')
 
 $work = [IO.Directory]::CreateDirectory((Join-Path $artifacts ([guid]::NewGuid().ToString('N')))).FullName
 $payload = Join-Path $work 'payload'
@@ -76,9 +39,10 @@ try {
 
     Rename-Item -LiteralPath (Join-Path $payload 'Frontpanel.Desktop.exe') -NewName 'Frontpanel Studio.exe'
     Get-ChildItem -LiteralPath $payload -Recurse -File -Filter '*.pdb' | Remove-Item
-    Write-DependencyNotice $payload (Join-Path $work 'obj\Frontpanel.Desktop\project.assets.json')
+    [Frontpanel.Export.DependencyNotices]::Write($payload, 'Frontpanel.Desktop',
+        (Join-Path $work 'obj\Frontpanel.Desktop\project.assets.json'))
     foreach ($file in 'Frontpanel Studio.exe','Frontpanel.Desktop.dll','Frontpanel.Export.dll','coreclr.dll',
-                      'hostfxr.dll','libSkiaSharp.dll','libHarfBuzzSharp.dll','Assets\OFL.txt','Notices\MIT.txt') {
+                      'hostfxr.dll','libSkiaSharp.dll','libHarfBuzzSharp.dll','Assets\OFL.txt','Notices\MIT.txt','LICENSE.txt') {
         if (!(Test-Path -LiteralPath (Join-Path $payload $file) -PathType Leaf)) { throw "Missing $file" }
     }
     $zip = Join-Path $release "$base-portable.zip"
