@@ -52,7 +52,11 @@
             <TextBlock x:Name="Target" FontSize="13" FontWeight="SemiBold"/>
             <TextBlock Grid.Column="1" x:Name="Dependency" Classes="note" TextAlignment="Right" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
           </Grid>
-          <TextBlock Classes="note" x:Name="Requirements"/>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBlock Classes="note" x:Name="Requirements" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            <Button x:Name="LocateSdk" Grid.Column="1" Classes="flat view" Content="Locate SDK…"
+                    ToolTip.Tip="Choose a trusted dotnet.exe for the .NET 10 x64 SDK"/>
+          </Grid>
         </StackPanel>
 
         <StackPanel Spacing="4">

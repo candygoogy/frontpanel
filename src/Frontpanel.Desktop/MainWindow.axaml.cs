@@ -47,7 +47,6 @@ public sealed partial class MainWindow : Window
         Example.Click += (_, _) => LoadExample();
         PresetsButton.Click += (_, _) => ShowPresets();
         JsonButton.Click += (_, _) => ShowJson();
-        ExportButton.Click += async (_, _) => await new ExportDialog().ShowFor(this, Project);
         DesignMode.Click += (_, _) => SetMode(false);
         PreviewMode.Click += (_, _) => SetMode(true);
         UndoButton.Click += (_, _) => History(false);

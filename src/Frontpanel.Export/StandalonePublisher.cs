@@ -7,7 +7,8 @@ public sealed class StandalonePublisher
     public delegate Task Build(string root, IProgress<string> progress, CancellationToken cancellation);
     private readonly Build build;
 
-    public StandalonePublisher(Build? build = null) => this.build = build ?? DotNetPublisher.PublishAsync;
+    public StandalonePublisher(Build? build = null, string? sdkHost = null) =>
+        this.build = build ?? ((root, progress, token) => DotNetPublisher.PublishAsync(root, progress, token, sdkHost));
 
     public async Task PublishAsync(SourceTree tree, string destinationZip, IProgress<string> progress,
         CancellationToken cancellation)

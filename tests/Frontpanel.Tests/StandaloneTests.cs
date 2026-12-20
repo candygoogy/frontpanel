@@ -17,6 +17,37 @@ public sealed class StandaloneTests
     public void Cleanup() => folder.Delete(true);
 
     [TestMethod]
+    public void SdkDiscoveryIgnoresPortableAncestorsAndIncompleteHosts()
+    {
+        var host = Path.Combine(folder.FullName, "dotnet.exe");
+        File.Copy(PublishingSdk.FindHost()!, host);
+        var sdk = Directory.CreateDirectory(Path.Combine(folder.FullName, "sdk"));
+        foreach (var name in new[] { "9.0.100", "10.0.100-preview.1", "10.0.1", "11.0.100" })
+            File.WriteAllText(Path.Combine(sdk.CreateSubdirectory(name).FullName, "dotnet.dll"), "");
+        Assert.IsFalse(PublishingSdk.IsSupported(host));
+        var release = sdk.CreateSubdirectory("10.0.405");
+        Assert.IsFalse(PublishingSdk.IsSupported(host));
+        File.WriteAllText(Path.Combine(release.FullName, "dotnet.dll"), "");
+        Assert.IsTrue(PublishingSdk.IsSupported(host));
+        var runtime = Path.Combine(folder.FullName, "shared", "Microsoft.NETCore.App", "10.0.16");
+        Assert.IsNull(PublishingSdk.FindIn(runtime, runtime, [null, "", ".", @"relative\dotnet"]));
+        Assert.AreEqual(host, PublishingSdk.FindIn(runtime, folder.FullName, []));
+        Assert.AreEqual(host, PublishingSdk.FindIn(runtime, runtime, ["missing", folder.FullName]));
+        File.WriteAllText(host, "invalid executable");
+        Assert.IsFalse(PublishingSdk.IsSupported(host));
+    }
+
+    [TestMethod]
+    public async Task MissingSelectedSdkDoesNotFallBackToAnotherInstallation()
+    {
+        var publisher = new StandalonePublisher(sdkHost: Path.Combine(folder.FullName, "dotnet.exe"));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            publisher.PublishAsync(tree, Zip, progress, default));
+        Assert.Contains("SDK", error.Message);
+        Assert.IsFalse(File.Exists(Zip));
+    }
+
+    [TestMethod]
     public async Task PublishIsTransactional()
     {
         foreach (var problem in new[] { "Install .NET 10 SDK", "Restore failed. Check access to NuGet." })

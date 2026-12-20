@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <Product>Frontpanel Studio</Product>
+    <AssemblyTitle>Frontpanel Studio</AssemblyTitle>
+    <Company>Frontpanel</Company>
     <ApplicationIcon>Assets/Frontpanel.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>

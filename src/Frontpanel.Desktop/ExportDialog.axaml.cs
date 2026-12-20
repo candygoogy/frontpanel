@@ -15,9 +15,17 @@ public sealed partial class ExportDialog : Window
     private string? suggestion;
     private CancellationTokenSource? search;
 
-    public Task ShowFor(Window owner, Project project)
+    private ToolSelection? sdkSelection;
+    private string? sdkHost;
+    internal Func<string?> DetectSdk { get; set; } = PublishingSdk.FindHost;
+    internal Func<Task<string?>> PickSdk { get; set; }
+
+    public Task ShowFor(Window owner, Project project, ToolSelection? sdk = null)
     {
         this.project = project;
+        sdkSelection = sdk;
+        var saved = sdk?.Resolve("dotnet");
+        sdkHost = PublishingSdk.IsSupported(saved) ? saved : DetectSdk();
         ProjectTitle.Text = project.Name;
         ToolTip.SetTip(ProjectTitle, project.Name);
         ProjectIcon.Data = Geometry.Parse(ProjectEmitter.Icons.GetValueOrDefault(project.Icon, ProjectEmitter.Icons["terminal"]));
@@ -32,6 +40,8 @@ public sealed partial class ExportDialog : Window
     public ExportDialog()
     {
         InitializeComponent();
+        PickSdk = ChooseSdk;
+        LocateSdk.Click += async (_, _) => await SelectSdk();
         DesktopMode.Click += (_, _) => { if (source) SetMode(false); };
         SourceMode.Click += (_, _) => { if (!source) SetMode(true); };
         ByField.Click += (_, _) => ShowReview(false);
@@ -84,9 +94,7 @@ public sealed partial class ExportDialog : Window
         Target.Text = source ? "C#  ·  Avalonia" : "Windows x64  ·  ZIP";
         Dependency.Text = source ? "App, tests, build guide and notices" : $"{ProjectEmitter.LauncherName(project.Name, project.Tool)}  ·  Runtime included";
         ToolTip.SetTip(Dependency, Dependency.Text);
-        Requirements.Text = source
-            ? "Export works offline. Building the project requires the .NET 10 SDK."
-            : "Publishing requires the .NET 10 SDK and may download packages from nuget.org.";
+        UpdateSdk();
         DestinationIcon.Data = Geometry.Parse(source
             ? "M1 14V2H7L9 5H14V7 M3 7H16L14 14H1Z"
             : "M3 1H11L15 5V17H3Z M7 1V3H9V5H7V7H9V9H7 M7 11H9V14H7Z");
@@ -96,6 +104,47 @@ public sealed partial class ExportDialog : Window
         FolderRow.IsVisible = source;
         Publish.Content = source ? "Export source" : "Export ZIP";
         ValidateDestination();
+    }
+
+    private void UpdateSdk()
+    {
+        LocateSdk.IsVisible = !source;
+        LocateSdk.Content = sdkHost == null ? "Locate SDK…" : "Change SDK…";
+        Requirements.Text = source ? "Export works offline. Building the project requires the .NET 10 SDK."
+            : sdkHost == null ? "Install or locate the .NET 10 x64 SDK for ZIP export. Source export works offline."
+            : ".NET 10 x64 SDK found. Publishing may download packages from nuget.org.";
+        ToolTip.SetTip(Requirements, source ? null : sdkHost);
+    }
+
+    private async Task<string?> ChooseSdk()
+    {
+        using var file = (await StorageProvider.OpenFilePickerAsync(new()
+        {
+            Title = "Choose a trusted .NET 10 x64 SDK host",
+            FileTypeFilter = [new FilePickerFileType(".NET host") { Patterns = ["dotnet.exe"] }]
+        })).FirstOrDefault();
+        return file?.TryGetLocalPath();
+    }
+
+    private async Task SelectSdk()
+    {
+        try
+        {
+            if (await PickSdk() is not string path) return;
+            if (!PublishingSdk.IsSupported(path))
+            {
+                ShowStatus("Choose dotnet.exe from a stable .NET 10 x64 SDK installation.", true);
+                return;
+            }
+            sdkSelection?.Select("dotnet", path);
+            sdkHost = path;
+            UpdateSdk();
+            ValidateDestination();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            ShowStatus(ex.Message, true);
+        }
     }
 
     private string? ValidateDestination()
@@ -127,6 +176,11 @@ public sealed partial class ExportDialog : Window
         {
             ShowProblem(source ? "That folder already exists." : "That ZIP already exists.");
             SuggestName(path);
+            return null;
+        }
+        if (!source && sdkHost == null)
+        {
+            ShowStatus("Locate the .NET 10 x64 SDK to export this ZIP.");
             return null;
         }
         ShowStatus("Ready to export", success: true);
@@ -217,7 +271,7 @@ public sealed partial class ExportDialog : Window
         using var stop = new CancellationTokenSource();
         active = stop;
         Progress.IsVisible = true;
-        Modes.IsEnabled = FolderRow.IsEnabled = Browse.IsEnabled = Publish.IsEnabled = false;
+        Modes.IsEnabled = LocateSdk.IsEnabled = FolderRow.IsEnabled = Browse.IsEnabled = Publish.IsEnabled = false;
         Cancel.Content = "Cancel export";
         var progress = new Progress<string>(message =>
         {
@@ -235,7 +289,7 @@ public sealed partial class ExportDialog : Window
             }
             else
             {
-                await new StandalonePublisher().PublishAsync(tree, destination, progress, stop.Token);
+                await new StandalonePublisher(sdkHost: sdkHost).PublishAsync(tree, destination, progress, stop.Token);
                 ShowStatus($"Exported {Path.GetFileName(destination)}. Extract the whole ZIP to run {tree.LauncherName}.", success: true);
             }
             completed = true;
@@ -251,7 +305,7 @@ public sealed partial class ExportDialog : Window
             active = null;
             Progress.IsVisible = false;
             Cancel.Content = "Close";
-            Modes.IsEnabled = FolderRow.IsEnabled = Cancel.IsEnabled = Browse.IsEnabled = true;
+            Modes.IsEnabled = LocateSdk.IsEnabled = FolderRow.IsEnabled = Cancel.IsEnabled = Browse.IsEnabled = true;
             if (!completed && Path.Exists(destination)) ValidateDestination();
             else Publish.IsEnabled = !completed;
         }

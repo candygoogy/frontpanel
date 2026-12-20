@@ -19,6 +19,8 @@ public sealed partial class MainWindow
             local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Frontpanel");
         Start.Configure(local);
         ConfigureDocuments(local);
+        var sdk = new ToolSelection(Path.Combine(local, "sdk.json"));
+        ExportButton.Click += async (_, _) => await new ExportDialog().ShowFor(this, Project, sdk);
         library = new StudioLibrary(local);
         Start.LibraryButton.Click += (_, _) => ShowLibrary();
         LibraryMenu.Click += (_, _) => ShowLibrary();

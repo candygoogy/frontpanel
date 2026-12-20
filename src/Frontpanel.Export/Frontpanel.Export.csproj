@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="Frontpanel.Tests" />
     <ProjectReference Include="../Frontpanel.Core/Frontpanel.Core.csproj" />
     <!-- A .cs.template suffix would otherwise become a Czech satellite resource. -->
     <EmbeddedResource Include="Templates/*.template" WithCulture="false" LogicalName="Templates/%(Filename)%(Extension)" />

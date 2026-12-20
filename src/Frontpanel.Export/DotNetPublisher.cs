@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 
 namespace Frontpanel.Export;
 
@@ -15,15 +14,13 @@ internal static class DotNetPublisher
         </configuration>
         """;
 
-    public static async Task PublishAsync(string root, IProgress<string> progress, CancellationToken cancellation)
+    public static async Task PublishAsync(string root, IProgress<string> progress, CancellationToken cancellation,
+        string? selectedHost = null)
     {
-        // Use the host of the running .NET installation, never a program from PATH or a design.
-        var sdk = Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "../../.."));
-        var host = Path.Combine(sdk, "dotnet.exe");
-        var versions = Path.Combine(sdk, "sdk");
-        if (!File.Exists(host) || !Directory.Exists(versions) ||
-            !Directory.EnumerateDirectories(versions, "10.0.*").Any(p => Version.TryParse(Path.GetFileName(p), out _)))
-            throw new InvalidOperationException("Install the stable .NET 10 x64 SDK alongside the runtime and reopen Studio.");
+        var host = selectedHost ?? PublishingSdk.FindHost();
+        if (host == null || !PublishingSdk.IsSupported(host))
+            throw new InvalidOperationException("Install the stable .NET 10 x64 SDK or locate its dotnet.exe.");
+        var sdk = Path.GetDirectoryName(host)!;
 
         progress.Report("Restoring packages and publishing for Windows x64…");
         File.WriteAllText(Path.Combine(root, "NuGet.Config"), Config);

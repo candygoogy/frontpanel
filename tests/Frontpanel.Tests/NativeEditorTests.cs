@@ -918,6 +918,37 @@ public sealed class NativeEditorTests
     });
 
     [TestMethod]
+    public Task ExportCanLocateSdkWithoutAffectingOfflineSourceExport() => InStudio(window =>
+    {
+        var settings = Path.Combine(Profile, "sdk.json");
+        var project = ProjectJson.Read(ProjectTests.VideoJson);
+        var dialog = new ExportDialog { Width = 490, DetectSdk = () => null };
+        _ = dialog.ShowFor(window, project, new ToolSelection(settings));
+        Layout(dialog);
+        var publish = Find<Button>(dialog, "Publish");
+        var locate = Find<Button>(dialog, "LocateSdk");
+        Find<TextBox>(dialog, "Destination").Text = Path.Combine(Profile, "sample.zip");
+        Assert.IsFalse(publish.IsEnabled);
+        Assert.IsTrue(locate.IsVisible);
+        Click(dialog, Find<Button>(dialog, "SourceMode"));
+        Assert.IsFalse(locate.IsVisible);
+        Find<TextBox>(dialog, "Destination").Text = Path.GetTempPath();
+        Find<TextBox>(dialog, "FolderName").Text = Guid.NewGuid().ToString();
+        Assert.IsTrue(publish.IsEnabled);
+        Click(dialog, Find<Button>(dialog, "DesktopMode"));
+        Find<TextBox>(dialog, "Destination").Text = Path.Combine(Profile, "sample.zip");
+        dialog.PickSdk = () => Task.FromResult<string?>(ProcessRunnerTests.ProbePath);
+        Click(dialog, locate);
+        Assert.IsFalse(publish.IsEnabled);
+        Assert.IsFalse(File.Exists(settings));
+        dialog.PickSdk = () => Task.FromResult(Export.PublishingSdk.FindHost());
+        Click(dialog, locate);
+        Assert.IsTrue(publish.IsEnabled);
+        Assert.AreEqual(Export.PublishingSdk.FindHost(), new ToolSelection(settings).Resolve("dotnet"));
+        dialog.Close();
+    });
+
+    [TestMethod]
     public Task ExportReviewKeepsLongArgumentsAndSwitchesAtMinimumWidth() => InStudio(window =>
     {
         var path = @"D:\Media\" + new string('w', 120) + ".wav";
