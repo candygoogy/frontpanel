@@ -13,7 +13,7 @@ namespace Frontpanel.Desktop;
 
 internal sealed class DotGrid : Control
 {
-    private static readonly IBrush Dot = Brush.Parse("#d6dae4");
+    private static readonly IBrush Dot = Brush.Parse("#282e35");
 
     public override void Render(DrawingContext context)
     {
@@ -33,7 +33,7 @@ internal sealed class FormPreview : StackPanel
     private string? selected;
     private (int Row, int Column)? target;
     private Border? guide;
-    private static readonly IBrush Blue = Brush.Parse("#3855e5");
+    private readonly IBrush highlight;
     public event Action<int>? SelectToken;
     public event Action? ValuesChanged;
     public event Action<string>? Moved;
@@ -44,6 +44,7 @@ internal sealed class FormPreview : StackPanel
     public FormPreview(EditorSession session, bool preview, IBrush accent, bool dark)
     {
         this.dark = dark;
+        highlight = Brush.Parse(dark ? "#65c8aa" : "#3855e5");
         this.session = session;
         this.preview = preview;
         Spacing = 3;
@@ -99,8 +100,8 @@ internal sealed class FormPreview : StackPanel
         foreach (var (key, box) in boxes)
         {
             bool active = !preview && key == id;
-            box.Background = active ? Brush.Parse(dark ? "#263250" : "#f3f6ff") : Brushes.Transparent;
-            box.BorderBrush = active ? Blue : Brushes.Transparent;
+            box.Background = active ? Brush.Parse(dark ? "#203632" : "#f3f6ff") : Brushes.Transparent;
+            box.BorderBrush = active ? highlight : Brushes.Transparent;
         }
     }
 
@@ -345,7 +346,7 @@ internal sealed class FormPreview : StackPanel
                 bool pair = rows[row].Length == 1 && fraction is > 0.25 and < 0.75;
                 target = pair ? (row, 1) : (row + (fraction > 0.5 ? 1 : 0), 0);
                 guide = box;
-                box.BorderBrush = Blue;
+                box.BorderBrush = highlight;
                 box.BorderThickness = pair ? new Thickness(2) :
                     fraction <= 0.5 ? new Thickness(0, 3, 0, 0) : new Thickness(0, 0, 0, 3);
                 break;

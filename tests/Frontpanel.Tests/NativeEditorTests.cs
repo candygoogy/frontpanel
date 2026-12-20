@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.Styling;
 using Avalonia.VisualTree;
 using Frontpanel.Desktop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -94,6 +95,7 @@ public sealed class NativeEditorTests
         Assert.IsTrue(start.IsVisible);
         Press(window, PhysicalKey.Enter, RawInputModifiers.Control);
         Assert.IsFalse(start.IsVisible);
+        Assert.AreEqual(ThemeVariant.Dark, Find<ThemeVariantScope>(window, "FormTheme").ActualThemeVariant);
         Assert.AreEqual("A λ", Token(window, 1).Content);
         Assert.IsFalse(Find<Button>(window, "UndoButton").IsEnabled);
         Assert.IsFalse(Find<RunPanel>(window, "Execution").IsRunning);
@@ -130,6 +132,38 @@ public sealed class NativeEditorTests
             folder.Delete(true);
         }
     }
+
+    [TestMethod]
+    public Task StudioStaysDarkAcrossProjectThemes() => InStudio(window =>
+    {
+        var scope = Find<ThemeVariantScope>(window, "FormTheme");
+        Assert.AreEqual(ThemeVariant.Dark, window.ActualThemeVariant);
+        Assert.AreEqual(ThemeVariant.Dark, scope.ActualThemeVariant);
+        var layers = Find<StackPanel>(window, "Layers");
+        Assert.IsTrue(layers.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Integer slider"));
+        foreach (var name in new[] { "SaveButton", "ToggleFields", "Appearance", "UndoButton", "RedoButton" })
+        {
+            var button = Find<Button>(window, name);
+            Assert.IsNotNull(ToolTip.GetTip(button));
+            Assert.IsFalse(string.IsNullOrEmpty(Avalonia.Automation.AutomationProperties.GetName(button)));
+            Assert.IsTrue(button.Bounds.Width < 48);
+        }
+        foreach (var theme in new[] { "light", "system", "dark" })
+        {
+            Click(window, Find<Button>(window, "Appearance"));
+            var dialog = window.OwnedWindows.Single();
+            Layout(dialog);
+            Assert.AreEqual(ThemeVariant.Dark, dialog.ActualThemeVariant);
+            All<ComboBox>(dialog).Last().SelectedItem = theme;
+            Click(dialog, All<Button>(dialog).Single(b => Equals(b.Content, "Apply")));
+            Layout(window);
+            var expected = theme == "system" ? Application.Current!.ActualThemeVariant :
+                theme == "light" ? ThemeVariant.Light : ThemeVariant.Dark;
+            Assert.AreEqual(expected, scope.ActualThemeVariant);
+            Assert.AreEqual(expected, All<Slider>(window).Single().ActualThemeVariant);
+            Assert.AreEqual(ThemeVariant.Dark, window.ActualThemeVariant);
+        }
+    });
 
     [TestMethod]
     public Task WideDesignerRemembersCollapsedFields() => InStudio(window =>

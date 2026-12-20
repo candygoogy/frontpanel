@@ -123,7 +123,7 @@ public sealed partial class ExportDialog : Window
 
     private void ShowStatus(string message, bool error = false)
     {
-        Status.Foreground = Brush.Parse(error ? "#ab2138" : "#47536b");
+        Status.Foreground = Brush.Parse(error ? "#ff9e99" : "#aab5c2");
         Status.Text = message;
     }
 

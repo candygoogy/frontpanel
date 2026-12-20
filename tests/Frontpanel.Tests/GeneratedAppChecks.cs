@@ -55,6 +55,8 @@ internal static class GeneratedAppChecks
                 {
                     window.Show();
                     window.UpdateLayout();
+                    var run = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "RunButton");
+                    Assert.AreEqual(window.ActualThemeVariant, run.ActualThemeVariant, "Run controls must follow the app theme.");
                     Assert.IsTrue(window.GetVisualDescendants().OfType<TextBlock>().Any(b => b.Text == label));
                 }
                 finally { window.Close(); }

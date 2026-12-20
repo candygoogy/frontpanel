@@ -9,7 +9,7 @@ namespace Frontpanel.Desktop;
 
 public sealed partial class MainWindow
 {
-    private static readonly string[] DarkColors = ["#92a7ff", "#cf9aff", "#ff8ab8", "#ffb174", "#60dfc3"];
+    private static readonly string[] DarkColors = ["#78e7c4", "#cf9aff", "#ff8ab8", "#ffb174", "#8eaeff"];
     private static IReadOnlyDictionary<string, string> Icons => Export.ProjectEmitter.Icons;
     private static readonly FilePickerFileType DesignType = new("Frontpanel design") { Patterns = ["*.json"] };
     private Project? savedProject;
@@ -58,10 +58,6 @@ public sealed partial class MainWindow
         };
         bool dark = FormTheme.RequestedThemeVariant == ThemeVariant.Dark;
         Frame.Classes.Set("dark", dark);
-        Frame.Background = dark ? Brush.Parse("#1c2433") : Brushes.White;
-        FormHeader.BorderBrush = Brush.Parse(dark ? "#394357" : "#e4e6eb");
-        Avalonia.Controls.Documents.TextElement.SetForeground(Frame, Brush.Parse(dark ? "#edf2fc" : "#20283a"));
-        ToolName.Foreground = Brush.Parse(dark ? "#bfc9df" : "#525e74");
         return dark;
     }
 
@@ -77,18 +73,34 @@ public sealed partial class MainWindow
         for (int i = 0; i < Colors.Length; i++)
         {
             int index = i;
-            var swatch = new Button { Background = Brush.Parse(Colors[i]), Foreground = Brushes.White,
-                Content = i == accent ? "✓" : "", Width = 27, Height = 27, MinHeight = 0, Padding = new Thickness(0) };
-            ToolTip.SetTip(swatch, Colors[i]);
-            Avalonia.Automation.AutomationProperties.SetName(swatch, Colors[i]);
+            var swatch = new Button
+            {
+                Content = i == accent ? "✓" : "", Width = 27, Height = 27, MinHeight = 0, Padding = new Thickness(0)
+            };
             swatch.Click += (_, _) =>
             {
-                swatches.Children.OfType<Button>().ElementAt(pendingAccent).Content = "";
+                ((Button)swatches.Children[pendingAccent]).Content = "";
                 pendingAccent = index;
                 swatch.Content = "✓";
             };
             swatches.Children.Add(swatch);
         }
+        void UpdateSwatches()
+        {
+            bool dark = theme.SelectedItem is "dark" ||
+                (theme.SelectedItem is "system" && Application.Current!.ActualThemeVariant == ThemeVariant.Dark);
+            var palette = dark ? DarkColors : Colors;
+            for (int i = 0; i < palette.Length; i++)
+            {
+                var button = (Button)swatches.Children[i];
+                button.Background = Brush.Parse(palette[i]);
+                button.Foreground = dark ? Brushes.Black : Brushes.White;
+                ToolTip.SetTip(button, palette[i]);
+                Avalonia.Automation.AutomationProperties.SetName(button, palette[i]);
+            }
+        }
+        theme.SelectionChanged += (_, _) => UpdateSwatches();
+        UpdateSwatches();
         var message = Note("Theme applies to the form. Accent colour is local to this session.");
         var apply = ActionButton("Apply", () =>
         {

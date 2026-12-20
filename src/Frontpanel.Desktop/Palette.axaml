@@ -1,0 +1,41 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="Surface">White</SolidColorBrush>
+      <SolidColorBrush x:Key="PanelFill">White</SolidColorBrush>
+      <SolidColorBrush x:Key="InputFill">White</SolidColorBrush>
+      <SolidColorBrush x:Key="ButtonFill">White</SolidColorBrush>
+      <SolidColorBrush x:Key="InputLine">#d6dae3</SolidColorBrush>
+      <SolidColorBrush x:Key="PanelLine">#dce1ea</SolidColorBrush>
+      <SolidColorBrush x:Key="Ink">#20283a</SolidColorBrush>
+      <SolidColorBrush x:Key="Muted">#606979</SolidColorBrush>
+      <x:Double x:Key="TextControlPlaceholderOpacity">1</x:Double>
+      <SolidColorBrush x:Key="TextControlPlaceholderForeground">#606979</SolidColorBrush>
+      <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused">#606979</SolidColorBrush>
+      <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver">#606979</SolidColorBrush>
+      <SolidColorBrush x:Key="AccentInk">#3855e5</SolidColorBrush>
+      <SolidColorBrush x:Key="OnAccent">White</SolidColorBrush>
+      <SolidColorBrush x:Key="DangerInk">#b72c42</SolidColorBrush>
+      <Color x:Key="SystemAccentColor">#3855e5</Color>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="Surface">#20252b</SolidColorBrush>
+      <SolidColorBrush x:Key="PanelFill">#191d22</SolidColorBrush>
+      <SolidColorBrush x:Key="InputFill">#171b20</SolidColorBrush>
+      <SolidColorBrush x:Key="ButtonFill">#282e36</SolidColorBrush>
+      <SolidColorBrush x:Key="InputLine">#414a55</SolidColorBrush>
+      <SolidColorBrush x:Key="PanelLine">#31373f</SolidColorBrush>
+      <SolidColorBrush x:Key="Ink">#edf1f5</SolidColorBrush>
+      <SolidColorBrush x:Key="Muted">#aab5c2</SolidColorBrush>
+      <x:Double x:Key="TextControlPlaceholderOpacity">1</x:Double>
+      <SolidColorBrush x:Key="TextControlPlaceholderForeground">#aab5c2</SolidColorBrush>
+      <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused">#aab5c2</SolidColorBrush>
+      <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver">#aab5c2</SolidColorBrush>
+      <SolidColorBrush x:Key="AccentInk">#78e7c4</SolidColorBrush>
+      <SolidColorBrush x:Key="OnAccent">#08241b</SolidColorBrush>
+      <SolidColorBrush x:Key="DangerInk">#ff9e99</SolidColorBrush>
+      <Color x:Key="SystemAccentColor">#78e7c4</Color>
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

@@ -12,7 +12,7 @@ public sealed class EditorSession : RunSource
     private sealed record Revision(Project Project, Dictionary<string, string> Values, string Tool);
     private readonly Stack<Revision> undo = new();
     private readonly Stack<Revision> redo = new();
-    private Revision current = new(new Project(1, "Untitled", "terminal", "system", "tool", [], [], []), new(), "tool");
+    private Revision current = new(new Project(1, "Untitled", "terminal", "dark", "tool", [], [], []), new(), "tool");
     private object? lastEdit;
 
     public override Project Design => current.Project;
@@ -62,7 +62,7 @@ public sealed class EditorSession : RunSource
     {
         using var resource = typeof(EditorSession).Assembly.GetManifestResourceStream("VideoCompressor")!;
         using var reader = new StreamReader(resource);
-        var project = ProjectJson.Read(reader.ReadToEnd());
+        var project = ProjectJson.Read(reader.ReadToEnd()) with { Theme = "dark" };
         var values = project.Fields.ToDictionary(f => f.Id, f => f.Default.ToString());
         values["input"] = "input.mp4";
         values["output"] = "output.mp4";
@@ -75,7 +75,7 @@ public sealed class EditorSession : RunSource
     public void Import(string text)
     {
         var command = CommandLine.Parse(text);
-        var project = new Project(1, command.PortableTool, "terminal", "system", command.PortableTool,
+        var project = new Project(1, command.PortableTool, "terminal", "dark", command.PortableTool,
             Literals(command), [], []);
         Commit(new(project, new(), command.Tool));
     }

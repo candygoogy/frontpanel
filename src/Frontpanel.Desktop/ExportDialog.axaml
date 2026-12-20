@@ -4,7 +4,7 @@
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Width="640" Height="670"
         MinWidth="490" MinHeight="480">
   <Grid RowDefinitions="Auto,*,Auto">
-    <Border BorderBrush="#e4e6eb" BorderThickness="0,0,0,1" Padding="24,18">
+    <Border BorderBrush="#31373f" BorderThickness="0,0,0,1" Padding="24,18">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
         <TextBlock x:Name="ProjectTitle" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         <TextBlock Grid.Column="1" x:Name="Target" Classes="note" VerticalAlignment="Center"/>
@@ -12,7 +12,7 @@
     </Border>
     <ScrollViewer Grid.Row="1">
       <StackPanel Margin="24,18" Spacing="12">
-        <Border x:Name="Modes" Background="#f0f2f6" Padding="3" CornerRadius="10">
+        <Border x:Name="Modes" Background="#101317" Padding="3" CornerRadius="10">
           <Grid ColumnDefinitions="*,*" ColumnSpacing="3">
             <Button x:Name="DesktopMode" Classes="flat" Content="Desktop app" HorizontalAlignment="Stretch"/>
             <Button x:Name="SourceMode" Grid.Column="1" Classes="flat" Content="Source project" HorizontalAlignment="Stretch"/>
@@ -22,7 +22,7 @@
         <TextBlock Classes="note" x:Name="Requirements"/>
         <TextBlock Classes="heading" Margin="0,6,0,0" Text="Fixed arguments and defaults"/>
         <TextBlock Classes="note" Text="Check for secrets and local paths. The app includes these values. Preview inputs and the selected executable stay on this computer."/>
-        <TextBox x:Name="Review" FontFamily="Consolas" FontSize="13" Background="#f5f7fb"
+        <TextBox x:Name="Review" FontFamily="Consolas" FontSize="13" Background="#12161a"
                  TextWrapping="Wrap" AcceptsReturn="True" IsReadOnly="True" Height="128"/>
         <TextBlock Classes="heading" Margin="0,6,0,0" x:Name="DestinationLabel"/>
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
@@ -35,11 +35,11 @@
         </Grid>
       </StackPanel>
     </ScrollViewer>
-    <Border Grid.Row="2" Padding="24,14" BorderBrush="#e4e6eb" BorderThickness="0,1,0,0">
+    <Border Grid.Row="2" Padding="24,14" BorderBrush="#31373f" BorderThickness="0,1,0,0">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
         <StackPanel VerticalAlignment="Center" Spacing="5">
           <ScrollViewer MaxHeight="76">
-            <TextBlock x:Name="Status" TextWrapping="Wrap" FontSize="13" Foreground="#47536b"/>
+            <TextBlock x:Name="Status" TextWrapping="Wrap" FontSize="13" Foreground="#aab5c2"/>
           </ScrollViewer>
           <ProgressBar x:Name="Progress" IsIndeterminate="True" IsVisible="False" Height="3"/>
         </StackPanel>

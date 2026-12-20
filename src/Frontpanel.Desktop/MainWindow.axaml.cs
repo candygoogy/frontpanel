@@ -97,7 +97,6 @@ public sealed partial class MainWindow : Window
     private void UpdateSidebar()
     {
         bool compact = Bounds.Width < 1070;
-        Brand.IsVisible = !compact;
         ToggleFields.IsVisible = !preview;
         Sidebar.IsVisible = !preview && (compact ? showCompactFields : showDesktopFields);
         ToggleFields.Classes.Set("active", Sidebar.IsVisible);
@@ -214,17 +213,23 @@ public sealed partial class MainWindow : Window
         {
             int index = editor.Position(id);
             var field = Project.Fields.Single(f => f.Id == id);
-            var label = new TextBlock { Text = field.Label, TextTrimming = TextTrimming.CharacterEllipsis };
+            var label = new TextBlock { Text = field.Label, FontWeight = FontWeight.Medium, TextTrimming = TextTrimming.CharacterEllipsis };
             var key = new TextBlock { Text = index < 0 ? "Unused" : Flag(index), FontFamily = "Consolas", FontSize = 13,
-                MaxWidth = 72, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(6, 0, 0, 0) };
+                VerticalAlignment = VerticalAlignment.Center, MaxWidth = 72, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(6, 0, 0, 0) };
             var content = new Grid { ColumnDefinitions = new ColumnDefinitions("24,*") };
             content.Children.Add(FieldIcon(field.Kind));
-            var caption = FormPreview.WithSide(label, key);
+            var type = Labels[Array.IndexOf(Kinds, field.Kind)];
+            key.Classes.Add("note");
+            var details = new StackPanel { Spacing = 2 };
+            details.Children.Add(label);
+            details.Children.Add(Note(type));
+            var caption = FormPreview.WithSide(details, key);
             Grid.SetColumn(caption, 1);
             content.Children.Add(caption);
             var layer = new Button { Content = content, Tag = index, Classes = { "flat", "layer" },
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalAlignment = HorizontalAlignment.Stretch };
             ToolTip.SetTip(layer, field.Label);
+            Avalonia.Automation.AutomationProperties.SetName(layer, $"{field.Label}, {type}, {key.Text}");
             layer.Click += (_, _) => { Select(index); form.FocusField(id); };
             Layers.Children.Add(layer);
         }
@@ -315,6 +320,7 @@ public sealed partial class MainWindow : Window
         controls.Clear();
         if (selected < 0)
         {
+            InspectorIcon.Content = null;
             InspectorTitle.Text = "Field settings";
             ArgumentInfo.Text = "";
             controls.Add(Note("Choose an argument in the command strip."));
@@ -326,11 +332,12 @@ public sealed partial class MainWindow : Window
         var token = editor.Token(index);
         bool numeric = int.TryParse(token, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int n);
         var suggested = numeric ? "integer" : token.StartsWith('-') ? "checkbox" : Path.HasExtension(token) ? "openFile" : "text";
+        InspectorIcon.Content = FieldIcon(field?.Kind ?? suggested);
         InspectorTitle.Text = field?.Label ?? "New field";
         ArgumentInfo.Text = $"{Flag(index)}   ·   Argument {index + 1}";
         var kind = new ComboBox { ItemsSource = Labels, SelectedIndex = Array.IndexOf(Kinds, field?.Kind ?? suggested) };
-        controls.Add(Labeled("Control", kind));
         var label = Input("Label", field?.Label ?? $"Field {index + 1}");
+        controls.Add(Labeled("Control", kind));
         var details = new StackPanel { Spacing = 10 };
         controls.Add(details);
         var min = new TextBox { Text = (field?.Min ?? Math.Min(0, n)).ToString(CultureInfo.InvariantCulture) };
@@ -344,7 +351,7 @@ public sealed partial class MainWindow : Window
             _ => field.Default.GetRawText()
         }, PlaceholderText = "No default" };
         var error = Note("");
-        error.Foreground = Brush.Parse("#ac2536");
+        error.Foreground = Brush.Parse("#ff9e99");
         error.IsVisible = false;
 
         TextBox Input(string name, string text)
@@ -369,7 +376,7 @@ public sealed partial class MainWindow : Window
                     details.Children.Add(Note($"Checked adds {token}. Unchecked omits it."));
                     break;
             }
-            details.Children.Add(Labeled("Portable default", initial));
+            details.Children.Add(Labeled("Default value", initial));
         }
         kind.SelectionChanged += (_, _) =>
         {
@@ -453,7 +460,6 @@ public sealed partial class MainWindow : Window
             };
         }
         controls.Add(apply);
-        controls.Add(ActionButton("Unbind", () => { editor.Unbind(index); RenderEditor(); }));
         controls.Add(new Separator());
         controls.Add(Heading("Layout"));
         var earlier = ActionButton("Earlier", () => { editor.Shift(id, -1); AfterMove(id); });
@@ -469,6 +475,10 @@ public sealed partial class MainWindow : Window
             controls.Add(ActionButton("Pair with previous", () => { editor.Move(id, row - 1, 1); AfterMove(id); }));
         else if (row + 1 < rows.Length && rows[row + 1].Length == 1)
             controls.Add(ActionButton("Pair with next", () => { editor.Move(rows[row + 1][0], row, 1); AfterMove(id); }));
+        controls.Add(new Separator());
+        var unbind = ActionButton("Unbind field", () => { editor.Unbind(index); RenderEditor(); });
+        unbind.Classes.Add("flat");
+        controls.Add(unbind);
     }
 
     private string NextId()

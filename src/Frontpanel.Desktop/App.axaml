@@ -2,16 +2,20 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Frontpanel.Desktop.App">
   <Application.Resources>
-    <FontFamily x:Key="StudioFont">avares://Frontpanel.Desktop/Assets#DM Sans 9pt, Segoe UI</FontFamily>
-    <Color x:Key="SystemAccentColor">#3855e5</Color>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="Palette.axaml"/>
+      </ResourceDictionary.MergedDictionaries>
+      <FontFamily x:Key="StudioFont">avares://Frontpanel.Desktop/Assets#DM Sans 9pt, Segoe UI</FontFamily>
+    </ResourceDictionary>
   </Application.Resources>
   <Application.Styles>
     <FluentTheme />
     <Style Selector="Window">
-      <Setter Property="RequestedThemeVariant" Value="Light"/>
+      <Setter Property="RequestedThemeVariant" Value="Dark"/>
       <Setter Property="FontFamily" Value="{StaticResource StudioFont}" />
-      <Setter Property="Foreground" Value="#20283a" />
-      <Setter Property="Background" Value="White" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+      <Setter Property="Background" Value="{DynamicResource PanelFill}" />
       <Setter Property="FontSize" Value="14" />
     </Style>
     <Style Selector="Button">
@@ -19,10 +23,14 @@
       <Setter Property="MinHeight" Value="34" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
-      <Setter Property="Background" Value="White" />
-      <Setter Property="BorderBrush" Value="#dce1ea" />
+      <Setter Property="Background" Value="{DynamicResource ButtonFill}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource InputLine}" />
       <Setter Property="Padding" Value="12,5" />
       <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="SelectionBrush" Value="{DynamicResource AccentInk}"/>
+      <Setter Property="SelectionForegroundBrush" Value="{DynamicResource OnAccent}"/>
     </Style>
     <Style Selector="Button.flat">
       <Setter Property="BorderBrush" Value="Transparent" />
@@ -30,25 +38,25 @@
       <Setter Property="Padding" Value="8,4" />
     </Style>
     <Style Selector="Button.primary">
-      <Setter Property="Background" Value="#3855e5" />
-      <Setter Property="Foreground" Value="White" />
-      <Setter Property="BorderBrush" Value="#304ada" />
+      <Setter Property="Background" Value="{DynamicResource AccentInk}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentInk}" />
     </Style>
     <Style Selector="Button.flat:disabled /template/ ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
     <Style Selector="Button.active">
-      <Setter Property="Background" Value="#edf1ff" />
-      <Setter Property="Foreground" Value="#2945c8" />
+      <Setter Property="Background" Value="#1b3631" />
+      <Setter Property="Foreground" Value="#78e7c4" />
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Button.layer Path">
-      <Setter Property="Stroke" Value="#717b8b" />
+      <Setter Property="Stroke" Value="#a2adb9" />
     </Style>
-    <Style Selector="Button.layer.active Path">
-      <Setter Property="Stroke" Value="#3855e5" />
+    <Style Selector="Button.layer.active Path, ContentControl#InspectorIcon Path">
+      <Setter Property="Stroke" Value="#78e7c4" />
     </Style>
     <Style Selector="Button.token">
       <Setter Property="FontFamily" Value="Consolas" />
@@ -58,15 +66,15 @@
       <Setter Property="CornerRadius" Value="5" />
       <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="#4c566a" />
+      <Setter Property="Foreground" Value="#aab5c2" />
     </Style>
     <Style Selector="Button.token.bound">
-      <Setter Property="Background" Value="#f0f3f9" />
-      <Setter Property="Foreground" Value="#354486" />
+      <Setter Property="Background" Value="#252b33" />
+      <Setter Property="Foreground" Value="#d6dfe8" />
     </Style>
     <Style Selector="Button.token.active">
-      <Setter Property="Background" Value="#3855e5" />
-      <Setter Property="Foreground" Value="White" />
+      <Setter Property="Background" Value="#20493e" />
+      <Setter Property="Foreground" Value="#95ffdb" />
     </Style>
     <Style Selector="TextBlock.heading">
       <Setter Property="FontWeight" Value="SemiBold" />
@@ -74,27 +82,54 @@
     </Style>
     <Style Selector="TextBlock.note">
       <Setter Property="FontSize" Value="13" />
-      <Setter Property="Foreground" Value="#606979" />
+      <Setter Property="Foreground" Value="{DynamicResource Muted}" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBox, ComboBox">
       <Setter Property="CornerRadius" Value="7" />
       <Setter Property="MinHeight" Value="36" />
-      <Setter Property="BorderBrush" Value="#d6dae3" />
+      <Setter Property="BorderBrush" Value="{DynamicResource InputLine}" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="Background" Value="White" />
+      <Setter Property="Background" Value="{DynamicResource InputFill}" />
     </Style>
     <Style Selector="StackPanel.settings TextBox, StackPanel.settings ComboBox">
-      <Setter Property="Background" Value="#f5f6f9" />
-      <Setter Property="BorderBrush" Value="#e9edf4" />
+      <Setter Property="Background" Value="#12161a" />
+      <Setter Property="BorderBrush" Value="#393f48" />
     </Style>
-    <Style Selector="Border.dark TextBox, Border.dark ComboBox, Border.dark Button">
-      <Setter Property="Background" Value="#2b3445"/>
-      <Setter Property="BorderBrush" Value="#536075"/>
-      <Setter Property="Foreground" Value="#edf2fc"/>
+    <Style Selector="StackPanel.settings Separator">
+      <Setter Property="Background" Value="{DynamicResource PanelLine}"/>
+      <Setter Property="Height" Value="1"/>
     </Style>
-    <Style Selector="Border.dark TextBlock.note">
-      <Setter Property="Foreground" Value="#bfc9df"/>
+    <Style Selector="Button.layer">
+      <Setter Property="Padding" Value="10,9"/>
+    </Style>
+    <Style Selector="Button.layer.active TextBlock.note">
+      <Setter Property="Foreground" Value="#b0c9c2"/>
+    </Style>
+    <Style Selector="Button.layer.active">
+      <Setter Property="BorderBrush" Value="#29564a"/>
+    </Style>
+    <Style Selector="Path.glyph">
+      <Setter Property="Stroke" Value="#c7cfd8"/>
+      <Setter Property="Width" Value="18"/>
+      <Setter Property="Height" Value="18"/>
+      <Setter Property="StrokeThickness" Value="1.5"/>
+      <Setter Property="StrokeJoin" Value="Round"/>
+      <Setter Property="StrokeLineCap" Value="Round"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.active Path.glyph">
+      <Setter Property="Stroke" Value="#78e7c4"/>
+    </Style>
+    <Style Selector="Button.primary Path.glyph">
+      <Setter Property="Stroke" Value="#08241b"/>
+    </Style>
+    <Style Selector="Button:disabled Path.glyph">
+      <Setter Property="Opacity" Value="0.4"/>
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#9df2d7"/>
+      <Setter Property="Foreground" Value="#08241b"/>
     </Style>
   </Application.Styles>
 </Application>

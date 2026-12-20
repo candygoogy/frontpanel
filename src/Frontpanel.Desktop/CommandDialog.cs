@@ -105,7 +105,7 @@ public sealed partial class MainWindow
             catch (FormatException error)
             {
                 message.Text = error.Message;
-                message.Foreground = Brush.Parse("#ac2536");
+                message.Foreground = Brush.Parse("#ff9e99");
                 return;
             }
             if (editor.Status == DraftStatus.Valid)
@@ -114,7 +114,7 @@ public sealed partial class MainWindow
                 dialog.Close();
                 return;
             }
-            message.Foreground = Brush.Parse("#ac2536");
+            message.Foreground = Brush.Parse("#ff9e99");
             message.Text = editor.DraftError;
             if (editor.Pending is not { } pending || destinations.Count > 0) return;
             confirm.Content = "Apply mapping";

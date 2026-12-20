@@ -3,26 +3,10 @@
              x:Class="GeneratedApp.App">
   <Application.Resources>
     <ResourceDictionary>
-      <ResourceDictionary.ThemeDictionaries>
-        <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="Surface">White</SolidColorBrush>
-          <SolidColorBrush x:Key="InputFill">White</SolidColorBrush>
-          <SolidColorBrush x:Key="InputLine">#d6dae3</SolidColorBrush>
-          <SolidColorBrush x:Key="Ink">#20283a</SolidColorBrush>
-          <SolidColorBrush x:Key="Muted">#606979</SolidColorBrush>
-          <SolidColorBrush x:Key="AccentInk">#3855e5</SolidColorBrush>
-        </ResourceDictionary>
-        <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="Surface">#1c2433</SolidColorBrush>
-          <SolidColorBrush x:Key="InputFill">#2b3445</SolidColorBrush>
-          <SolidColorBrush x:Key="InputLine">#536075</SolidColorBrush>
-          <SolidColorBrush x:Key="Ink">#edf2fc</SolidColorBrush>
-          <SolidColorBrush x:Key="Muted">#bfc9df</SolidColorBrush>
-          <SolidColorBrush x:Key="AccentInk">#92a7ff</SolidColorBrush>
-        </ResourceDictionary>
-      </ResourceDictionary.ThemeDictionaries>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="Palette.axaml"/>
+      </ResourceDictionary.MergedDictionaries>
       <FontFamily x:Key="FormFont">avares://App/Assets#DM Sans 9pt, Segoe UI</FontFamily>
-      <Color x:Key="SystemAccentColor">#3855e5</Color>
     </ResourceDictionary>
   </Application.Resources>
   <Application.Styles>
@@ -52,16 +36,21 @@
       <Setter Property="HorizontalAlignment" Value="Stretch"/>
     </Style>
     <Style Selector="Button">
+      <Setter Property="Background" Value="{DynamicResource ButtonFill}"/>
       <Setter Property="Padding" Value="14,6"/>
       <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="SelectionBrush" Value="{DynamicResource AccentInk}"/>
+      <Setter Property="SelectionForegroundBrush" Value="{DynamicResource OnAccent}"/>
     </Style>
     <Style Selector="Button.flat">
       <Setter Property="BorderBrush" Value="Transparent"/>
       <Setter Property="Padding" Value="8,4"/>
     </Style>
     <Style Selector="Button.primary">
-      <Setter Property="Foreground" Value="White"/>
-      <Setter Property="Background" Value="#3855e5"/>
+      <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+      <Setter Property="Background" Value="{DynamicResource AccentInk}"/>
     </Style>
   </Application.Styles>
 </Application>
