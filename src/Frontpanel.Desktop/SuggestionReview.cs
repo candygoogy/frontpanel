@@ -55,6 +55,7 @@ public sealed partial class MainWindow
         top.Children.Add(Note("Choose which arguments become controls. Unchecked arguments stay fixed."));
         body.Children.Add(top);
 
+        var note = Note("");
         var rows = new StackPanel();
         bool updating = false;
         var checks = new List<CheckBox>();
@@ -99,7 +100,6 @@ public sealed partial class MainWindow
         }
 
         var bottom = new StackPanel { Spacing = 6 };
-        var note = Note("Selected text and paths are preview values only.");
         note.TextWrapping = TextWrapping.Wrap;
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         actions.Children.Add(ActionButton("Cancel", dialog.Close));
@@ -117,7 +117,12 @@ public sealed partial class MainWindow
             if (updating) return;
             int count = checks.Count(b => b.IsChecked == true);
             all.IsChecked = count == checks.Count;
-            add.IsEnabled = count > 0;
+            var missing = items.Where((s, i) => checks[i].IsChecked == true && s.Field.ShowWhen != null)
+                .Select(s => items.FindIndex(h => h.Field.Id == s.Field.ShowWhen!.Field))
+                .FirstOrDefault(i => i >= 0 && checks[i].IsChecked != true, -1);
+            note.Text = missing >= 0 ? $"Select {items[missing].Field.Label} to control the dependent options."
+                : "Selected text and paths are preview values only.";
+            add.IsEnabled = count > 0 && missing < 0;
             add.Content = count == 1 ? "Add 1 field" : $"Add {count} fields";
             defaults.IsVisible = items.Any(s => s.Field.Kind is "choice" or "checkbox" or "integer");
         }

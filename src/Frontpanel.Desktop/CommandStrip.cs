@@ -24,7 +24,7 @@ public sealed partial class MainWindow
         SuggestFields.IsVisible = suggestions.Count != 0;
         SuggestionCount.Text = $"Suggestions ({suggestions.Count})";
         var args = Project.Arguments;
-        var rules = editor.Profiles?.For(Project.Tool);
+        var rules = new ProfileMatch(Project, editor.Profiles?.For(Project.Tool)).Rules;
         bool positional = false;
         for (int i = 0; i < args.Length; i++)
         {

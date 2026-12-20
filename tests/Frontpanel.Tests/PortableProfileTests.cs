@@ -41,7 +41,7 @@ public sealed class PortableProfileTests
         Assert.AreEqual("pack", PortableProfile.Decode(Encoding.UTF8.GetBytes(valid)).Tool);
         foreach (string bad in new[]
         {
-            "{}", "null", "{", valid.Replace("tool-profile", "design"), valid.Replace("\"version\":1", "\"version\":2"),
+            "{}", "null", "{", valid.Replace("tool-profile", "design"), valid.Replace("\"version\":1", "\"version\":3"),
             valid.Replace("pack", @"D:\\tools\\pack.exe"), valid.Replace("pack", "RG.EXE"), valid.Replace("pack", "sort"),
             valid.Replace("pack", @"pa\u202Eck"), valid.Replace("pack", @"pa\u0000ck"),
             valid.Replace("pack", "pack\",\"tool\":\"other"), valid.Replace(rule, "null"), valid.Replace(rule, ""),

@@ -220,7 +220,18 @@ public sealed partial class MainWindow : Window
         }
         form.SelectToken += Select;
         form.HoverField += HighlightRelated;
-        form.ValuesChanged += RefreshValues;
+        form.ValuesChanged += () =>
+        {
+            if (editor.Profiles?.For(Project.Tool).Values.Any(r => r.When != null) == true)
+            {
+                var before = suggestions;
+                suggestions = editor.Suggestions().ToDictionary(s => s.Index);
+                SuggestFields.IsVisible = suggestions.Count != 0;
+                SuggestionCount.Text = $"Suggestions ({suggestions.Count})";
+                if (!preview && before.ContainsKey(selected) != suggestions.ContainsKey(selected)) BuildInspector();
+            }
+            RefreshValues();
+        };
         form.Error += message => ShowHint(message, error: true);
         form.Moved += AfterMove;
         PreviewHost.Content = form;
@@ -292,17 +303,18 @@ public sealed partial class MainWindow : Window
 
     private void RefreshValues()
     {
+        var included = editor.ActivePositions().ToHashSet();
         foreach (var token in argumentButtons)
         {
             int index = (int)token.Tag!;
             var text = editor.Token(index);
-            bool off = Project.Arguments[index] is Argument.Conditional c && editor.Value(c.When) == "false";
+            bool off = !included.Contains(index);
             var display = Project.Arguments[index] is Argument.Reference reference &&
                 Project.Fields.Any(f => f.Id == reference.Field && f.Kind is "openFile" or "saveFile")
                 ? reference.Prefix + Path.GetFileName(editor.Value(reference.Field)) : text;
             token.Content = text == "" ? "\"\"" : string.IsNullOrEmpty(display) ? text : display;
             token.Opacity = off ? 0.5 : 1;
-            ToolTip.SetTip(token, off ? "Switch off. Omitted from the command." : $"Argument {index + 1}  {text}");
+            ToolTip.SetTip(token, off ? "Omitted from the command." : $"Argument {index + 1}  {text}");
         }
         UndoButton.IsEnabled = editor.CanUndo;
         RedoButton.IsEnabled = editor.CanRedo;
@@ -487,6 +499,12 @@ public sealed partial class MainWindow : Window
                     _ => JsonSerializer.SerializeToElement(defaultText)
                 };
                 var next = new Field(name, type, label.Text, minimum, maximum, choices, defaultValue);
+                if (field == null && hint?.Field.ShowWhen is { } condition)
+                {
+                    if (!Project.Fields.Any(f => f.Id == condition.Field))
+                        throw new FormatException("Bind the controlling field first or use Review fields to add both.");
+                    next = next with { ShowWhen = condition };
+                }
                 editor.Bind(index, next, edit, prefix);
                 if (edit == null)
                 {

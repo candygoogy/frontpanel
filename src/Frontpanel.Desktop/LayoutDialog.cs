@@ -75,7 +75,9 @@ public sealed partial class MainWindow
         else
         {
             body.Children.Add(Pair(Labeled("Show when", source), Labeled("Equals", value)));
-            body.Children.Add(Note("Hidden fields keep their values in the command. Test this rule in Preview."));
+            body.Children.Add(Note(field.ShowWhen?.Option is { } option
+                ? $"Studio omits {option} when this field is hidden. Choose Always to remove the condition."
+                : "Hidden fields keep their values in the command. Test this rule in Preview."));
         }
 
         var error = Note("");
@@ -93,7 +95,7 @@ public sealed partial class MainWindow
             try
             {
                 var rule = source.SelectedIndex > 0
-                    ? new VisibilityRule(sources[source.SelectedIndex - 1].Id, values[value.SelectedIndex]) : null;
+                    ? new VisibilityRule(sources[source.SelectedIndex - 1].Id, values[value.SelectedIndex], field.ShowWhen?.Option) : null;
                 editor.SetLayout(id, first.SelectedIndex, index + last.SelectedIndex, section.Text, width.SelectedIndex - 1, rule);
                 dialog.Close();
                 AfterMove(id);

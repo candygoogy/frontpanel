@@ -43,12 +43,13 @@ public sealed partial class MainWindow
     private static string RuleDescription(ToolRule rule)
     {
         string type = Labels[Array.IndexOf(Kinds, rule.Kind)];
-        return rule.Kind switch
+        var description = rule.Kind switch
         {
             "integer" => $"{type}  ·  {rule.Min} to {rule.Max}",
             "choice" => type + "  ·  " + string.Join(", ", rule.Options!.Select(s => $"“{s}”")),
             _ => type
         };
+        return rule.When == null ? description : $"{description}  ·  Only when {rule.When}";
     }
 
     private async Task<bool> ReviewProfile(Window owner, PortableProfile profile, ToolProfiles? store = null)
@@ -101,33 +102,47 @@ public sealed partial class MainWindow
             summary.Text = $"{selected.Count} of {profile.Rules.Length} selected" +
                 (replace > 0 ? $"  ·  {replace} to replace" : "");
             apply.IsEnabled = selected.Count != 0;
+            error.IsVisible = false;
+            if (!apply.IsEnabled || !profile.Rules.Any(r => r.When != null) && !local.Values.Any(r => r.When != null)) return;
+            try
+            {
+                var rules = importing ? profile.Merge(local, selected)
+                    : profile.Rules.Where(r => selected.Contains(r.Key)).ToArray();
+                ToolProfiles.ValidateRules(rules);
+            }
+            catch (FormatException ex)
+            {
+                error.Text = ex.Message;
+                error.IsVisible = true;
+                apply.IsEnabled = false;
+            }
         }
 
         foreach (var (rule, change) in changes)
         {
             bool conflict = change == RuleChange.Conflict;
             bool identical = change == RuleChange.Identical;
-            if (change == RuleChange.New) selected.Add(rule.Flag);
-            if (conflict) conflicts.Add(rule.Flag);
+            if (change == RuleChange.New) selected.Add(rule.Key);
+            if (conflict) conflicts.Add(rule.Key);
             var state = !importing ? "Share" : conflict ? "Replace" : identical ? "Identical" : "New";
-            var flag = new TextBlock { Text = rule.Flag, FontFamily = "Consolas", TextWrapping = TextWrapping.Wrap,
+            var flag = new TextBlock { Text = rule.Key, FontFamily = "Consolas", TextWrapping = TextWrapping.Wrap,
                 Foreground = Brush.Parse(conflict ? "#f8c083" : "#78e7c4") };
             var info = new Grid { ColumnDefinitions = new ColumnDefinitions("140,*"), ColumnSpacing = 12 };
             info.Children.Add(new StackPanel { Spacing = 3, Children = { flag, Note(state) } });
             Control definition = conflict
-                ? Pair(Definition(local[rule.Flag], "Local · "), Definition(rule, "Incoming · "))
+                ? Pair(Definition(local[rule.Key], "Local · "), Definition(rule, "Incoming · "))
                 : Definition(rule);
             Grid.SetColumn(definition, 1);
             info.Children.Add(definition);
-            var check = new CheckBox { Content = info, Tag = rule.Flag, IsChecked = selected.Contains(rule.Flag),
+            var check = new CheckBox { Content = info, Tag = rule.Key, IsChecked = selected.Contains(rule.Key),
                 IsEnabled = !identical, HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch };
-            AutomationProperties.SetName(check, $"{state} {rule.Flag}, {rule.Label}, {RuleDescription(rule)}" +
-                (conflict ? $". Local rule, {local[rule.Flag].Label}, {RuleDescription(local[rule.Flag])}" : ""));
+            AutomationProperties.SetName(check, $"{state} {rule.Key}, {rule.Label}, {RuleDescription(rule)}" +
+                (conflict ? $". Local rule, {local[rule.Key].Label}, {RuleDescription(local[rule.Key])}" : ""));
             check.IsCheckedChanged += (_, _) =>
             {
-                if (check.IsChecked == true) selected.Add(rule.Flag);
-                else selected.Remove(rule.Flag);
+                if (check.IsChecked == true) selected.Add(rule.Key);
+                else selected.Remove(rule.Key);
                 Update();
             };
             rows.Children.Add(new Border { BorderBrush = line, BorderThickness = new Thickness(0, 1, 0, 0),
@@ -153,7 +168,7 @@ public sealed partial class MainWindow
                     if (!path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
                         throw new IOException("Choose a filename ending in .json.");
                     if (FindOpen(path) != null || Path.Exists(path)) throw new IOException("That file already exists. Choose a new name.");
-                    var share = profile with { Rules = profile.Rules.Where(r => selected.Contains(r.Flag)).ToArray() };
+                    var share = profile with { Rules = profile.Rules.Where(r => selected.Contains(r.Key)).ToArray() };
                     await share.WriteAsync(path);
                 }
                 if (dialog.IsVisible) dialog.Close(true);

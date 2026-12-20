@@ -124,7 +124,7 @@ public sealed class EditorSession : RunSource
         new(1, command.PortableTool, "terminal", "dark", command.PortableTool, Literals(command), [], []);
 
     internal ToolProfiles? Profiles { get; set; }
-    internal List<FieldSuggestion> Suggestions() => FieldSuggestions.Find(Design, Profiles);
+    internal List<FieldSuggestion> Suggestions() => FieldSuggestions.Find(Design, Profiles, Value);
 
     internal void ApplySuggestions(IEnumerable<int> selected, bool keepDefaults)
     {
@@ -134,6 +134,10 @@ public sealed class EditorSession : RunSource
         if (suggestions.Length != indexes.Count)
             throw new FormatException("The arguments changed. Review suggestions again.");
 
+        foreach (var item in suggestions)
+            if (item.Field.ShowWhen is { } rule && !current.Values.ContainsKey(rule.Field) &&
+                !suggestions.Any(s => s.Field.Id == rule.Field))
+                throw new FormatException($"Also select the controlling field for {item.Field.Label}.");
         var args = Design.Arguments.ToArray();
         var values = new Dictionary<string, string>(current.Values);
         var fields = Design.Fields.ToList();
@@ -170,8 +174,7 @@ public sealed class EditorSession : RunSource
         _ => throw new InvalidOperationException()
     };
 
-    private IEnumerable<int> ActivePositions() => Enumerable.Range(0, Design.Arguments.Length)
-        .Where(i => Design.Arguments[i] is not Argument.Conditional c || Value(c.When) == "true");
+    internal IEnumerable<int> ActivePositions() => ArgumentBuilder.ActivePositions(Design, current.Values);
 
     private string[] DisplayArguments() => ActivePositions().SelectMany(i =>
         Design.Arguments[i] is Argument.Conditional c ? c.Tokens : new[] { Token(i) }).ToArray();
@@ -310,7 +313,7 @@ public sealed class EditorSession : RunSource
                     args[expanded[i]] = new Argument.Literal(next.Arguments[i]);
             }
             var project = Design with { Tool = next.PortableTool, Arguments = args };
-            Commit(new(project, values, next.Tool));
+            CommitDraft(project, values, next);
         }
         catch (FormatException error)
         {
@@ -369,6 +372,14 @@ public sealed class EditorSession : RunSource
             values.Add(field.Id, conditional ? "true" : literal.Value[(prefix?.Length ?? 0)..]);
         }
         var project = KeepFields(Design with { Tool = command.PortableTool, Arguments = args }, values);
+        CommitDraft(project, values, command);
+    }
+
+    private void CommitDraft(Project project, Dictionary<string, string> values, Command command)
+    {
+        if (project.Fields.Any(f => f.ShowWhen?.Option != null) &&
+            !ArgumentBuilder.Build(project, values).Arguments.SequenceEqual(command.Arguments))
+            throw new ProjectValidationException("command", "The edited command conflicts with a conditional option. Change its controlling field in the form.");
         Commit(new(project, values, command.Tool));
     }
 

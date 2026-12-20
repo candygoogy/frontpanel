@@ -7,8 +7,16 @@ namespace Frontpanel.Desktop;
 // Keep the local format separate from a design. A rule has no value, default,
 // executable path, project reference or command to run.
 internal sealed record ToolRule(string Flag, string Kind, string Label, int? Min = null, int? Max = null,
-    string[]? Options = null)
+    string[]? Options = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Subcommand = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? When = null)
 {
+    internal string Key => Subcommand == null ? Flag : Subcommand + " " + Flag;
+    internal bool Positional => Flag.StartsWith('#');
+    internal string? Driver => When?.Split('=', 2)[0];
+    internal string Expected => When?.Split('=', 2) is [_, var expected] ? expected : "true";
+    internal bool Advanced => Positional || Subcommand != null || When != null;
+
     internal Field Field => new(Flag, Kind, Label, Min, Max, Options);
 
     private static bool Supported(string flag)
@@ -20,18 +28,29 @@ internal sealed record ToolRule(string Flag, string Kind, string Label, int? Min
 
     internal void Validate()
     {
-        if (!Supported(Flag))
+        if (Subcommand != null && Subcommand.Split(' ').Any(word => word.Length == 0 ||
+            !char.IsAsciiLetterOrDigit(word[0]) || word.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_' or '.'))))
+            throw new FormatException("Enter a subcommand such as convert or remote add.");
+        if (Positional)
+        {
+            if (!int.TryParse(Flag.AsSpan(1), out int number) || number < 1 || Flag != $"#{number}" || Kind == "checkbox")
+                throw new FormatException("Use #1, #2 and so on for positional values. Switches require a flag.");
+        }
+        else if (!Supported(Flag))
             throw new FormatException("Enter a flag such as --size, -q or /out. Private options cannot be saved.");
+        if (When != null && (Positional || Kind is "openFile" or "saveFile" || !Supported(Driver!) || When.Any(char.IsControl)))
+            throw new FormatException("Only named, non-file options can depend on a switch or choice.");
         ProjectValidation.ValidateField(Field);
     }
 
     internal static IEnumerable<ToolRule> FromDesign(Project design)
     {
         var fields = design.Fields.ToDictionary(f => f.Id);
+        var bindings = new List<(string Flag, Field Field)>();
         for (int i = 0; i < design.Arguments.Length; i++)
         {
             var arg = design.Arguments[i];
-            if (arg is Argument.Literal { Value: "--" }) yield break;
+            if (arg is Argument.Literal { Value: "--" }) break;
             string? flag = arg switch
             {
                 Argument.Conditional { Tokens: [var token] } => token,
@@ -40,8 +59,20 @@ internal sealed record ToolRule(string Flag, string Kind, string Label, int? Min
                 _ => null
             };
             if (flag == null || !Supported(flag)) continue;
-            var field = fields[EditorSession.Binding(arg)!];
-            yield return new(flag, field.Kind, field.Label, field.Min, field.Max, field.Options);
+            bindings.Add((flag, fields[EditorSession.Binding(arg)!]));
+        }
+        foreach (var (flag, field) in bindings)
+        {
+            string? when = null;
+            if (field.ShowWhen is { Option: not null } condition)
+            {
+                var sources = bindings.Where(b => b.Field.Id == condition.Field).ToArray();
+                if (sources.Length != 1) continue;
+                var source = sources[0];
+                if (source.Field.Kind == "checkbox" && condition.Value != "true") continue;
+                when = source.Field.Kind == "checkbox" ? source.Flag : source.Flag + "=" + condition.Value;
+            }
+            yield return new(flag, field.Kind, field.Label, field.Min, field.Max, field.Options, When: when);
         }
     }
 }
@@ -82,12 +113,30 @@ internal sealed class ToolProfiles
             tool.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || tool.Any(char.IsControl) ||
             tool.EndsWith('.') || tool.EndsWith(' '))
             throw new FormatException("Use the name of a tool without a built-in profile.");
+        return ValidateRules(rules);
+    }
+
+    internal static Dictionary<string, ToolRule> ValidateRules(ToolRule[] rules)
+    {
         var result = new Dictionary<string, ToolRule>(StringComparer.Ordinal);
         foreach (var rule in rules)
         {
             if (rule == null) throw new FormatException("Missing profile rule.");
             rule.Validate();
-            if (!result.TryAdd(rule.Flag, rule)) throw new FormatException("Each flag can have only one rule.");
+            if (!result.TryAdd(rule.Key, rule)) throw new FormatException("Each subcommand can have only one rule per flag or position.");
+        }
+        foreach (var rule in rules.Where(r => r.When != null))
+        {
+            var driver = (rule.Subcommand == null ? null : result.GetValueOrDefault(rule.Subcommand + " " + rule.Driver))
+                ?? result.GetValueOrDefault(rule.Driver!);
+            if (driver == null || driver.When != null || !(driver.Kind == "checkbox" && rule.When == driver.Flag ||
+                driver.Kind == "choice" && rule.When!.Contains('=') && driver.Options!.Contains(rule.Expected)))
+                throw new FormatException($"{rule.Key} needs a matching switch or choice rule for {rule.When}.");
+        }
+        foreach (var rule in rules.Where(r => r.When != null && r.Subcommand == null))
+        {
+            if (rules.Any(r => r.Subcommand != null && r.Flag == rule.Driver))
+                throw new FormatException($"Use a subcommand for {rule.Flag} because {rule.Driver} varies by subcommand.");
         }
         return result;
     }

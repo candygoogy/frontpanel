@@ -13,7 +13,7 @@ internal static partial class FieldSuggestions
     private static readonly Lazy<Dictionary<string, Field>> Video = new(() =>
         EditorSession.VideoExample().Fields.ToDictionary(f => f.Id));
 
-    private static bool IsFlag(string token) =>
+    internal static bool IsFlag(string token) =>
         token.Length > 1 && token[0] == '-' && !char.IsDigit(token[1]) &&
         token[1] != '.' && token != "--" && !token.Contains('=') && !token.Any(char.IsWhiteSpace);
 
@@ -56,14 +56,15 @@ internal static partial class FieldSuggestions
         if (!takesValue) return false;
         return next is Argument.Reference { Prefix: null } ||
             next is Argument.Literal literal && literal.Value != "--" && !IsFlag(literal.Value) &&
-            rules?.ContainsKey(literal.Value) != true && CommandLine.OptionPrefix(literal.Value) == null;
+            rules?.GetValueOrDefault(literal.Value) is not { Positional: false } && CommandLine.OptionPrefix(literal.Value) == null;
     }
 
-    public static List<FieldSuggestion> Find(Project design, ToolProfiles? profiles = null)
+    public static List<FieldSuggestion> Find(Project design, ToolProfiles? profiles = null, Func<string, string>? current = null)
     {
         var result = new List<FieldSuggestion>();
         var args = design.Arguments;
-        var rules = profiles?.For(design.Tool);
+        var match = new ProfileMatch(design, profiles?.For(design.Tool));
+        var rules = match.Rules;
         bool video = IsFfmpeg(design.Tool);
         var ids = design.Fields.Select(f => f.Id).ToHashSet();
         var labels = design.Fields.Select(f => f.Label).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -97,23 +98,30 @@ internal static partial class FieldSuggestions
             return result;
         }
 
+        bool afterSeparator = false;
         for (int i = 0; i < args.Length; i++)
         {
-            if (args[i] is not Argument.Literal literal) continue;
+            if (args[i] is not Argument.Literal literal || match.Verbs.Contains(i)) continue;
             string token = literal.Value;
-            if (token == "--") break;
+            if (match.Positions.TryGetValue(i, out var positional))
+            {
+                Add(i, positional.Flag, token);
+                continue;
+            }
+            if (afterSeparator) continue;
+            if (token == "--") { afterSeparator = true; continue; }
             if (CommandLine.OptionPrefix(token) is { } prefix)
             {
                 Add(i, prefix[..^1], token[prefix.Length..], prefix);
             }
-            else if (IsFlag(token) || rules?.ContainsKey(token) == true)
+            else if (IsFlag(token) || rules.GetValueOrDefault(token) is { Positional: false })
             {
                 if (video && token == "-i") hasInput = true;
                 if (i + 1 < args.Length && Pairs(design.Tool, token, args[i + 1], rules))
                 {
                     if (args[++i] is Argument.Literal value) Add(i, token, value.Value);
                 }
-                else if (rules?.GetValueOrDefault(token) is { } rule)
+                else if (rules.GetValueOrDefault(token) is { } rule)
                 {
                     if (rule.Kind == "checkbox") Add(i, token, token, toggle: true);
                 }
@@ -123,6 +131,7 @@ internal static partial class FieldSuggestions
             }
             else if (FileLike(token)) Add(i, null, token);
         }
+        match.LinkConditions(result, current);
         return result;
 
         void Add(int index, string? option, string value, string? prefix = null, bool toggle = false)
@@ -135,7 +144,7 @@ internal static partial class FieldSuggestions
             var key = name.ToLowerInvariant();
             var videoOption = video ? VideoOption(option) : null;
             bool hidden = option != null && PrivateOption(option);
-            if (!hidden && option != null && rules?.GetValueOrDefault(option) is { } custom)
+            if (!hidden && option != null && rules.GetValueOrDefault(option) is { } custom)
             {
                 if (toggle != (custom.Kind == "checkbox") ||
                     (custom.Kind is "openFile" or "saveFile" && !FileCandidate(value))) return;
@@ -150,7 +159,7 @@ internal static partial class FieldSuggestions
                     "checkbox" => JsonSerializer.SerializeToElement(true),
                     _ => default
                 };
-                Append(index, option, prefix, value, field with { Default = saved }, true, "Tool profile");
+                Append(index, option, prefix, value, field with { Default = saved }, true, custom.Advanced ? custom.Key : "Tool profile");
                 return;
             }
             bool recommended = true;

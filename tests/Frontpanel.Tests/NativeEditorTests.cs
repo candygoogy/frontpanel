@@ -813,7 +813,7 @@ public sealed class NativeEditorTests
             Layout(add);
             All<TextBox>(add).Single(b => b.PlaceholderText == "--quality").Text = "/v";
             All<TextBox>(add).Single(b => b.PlaceholderText == "Quality").Text = "Verbose";
-            All<ComboBox>(add).Single().SelectedItem = "Checkbox switch";
+            All<ComboBox>(add).Single(c => c.Items.Contains("Checkbox switch")).SelectedItem = "Checkbox switch";
             Answer(add, "Add rule");
             Layout(dialog);
             Answer(dialog, "Save profile");
@@ -858,6 +858,62 @@ public sealed class NativeEditorTests
             Answer(review, "Cancel");
         }, start: true, profile: home.Path);
     }
+
+    [TestMethod]
+    public Task AdvancedProfileRulesCanBeAuthoredAppliedAndToggled() => InStudio(window =>
+    {
+        Submit(window, "NewCommand", "probe pack -v --log=report source");
+        var profile = ProfileDialog(window);
+        void Add(string flag, string label, string type, bool conditional = false)
+        {
+            Answer(profile, "Add rule…");
+            var edit = profile.OwnedWindows.Single();
+            Layout(edit);
+            var boxes = All<TextBox>(edit).ToArray();
+            boxes.Single(b => b.PlaceholderText == "All commands").Text = "pack";
+            boxes.Single(b => b.PlaceholderText == "--quality").Text = flag;
+            boxes.Single(b => b.PlaceholderText == "Quality").Text = label;
+            All<ComboBox>(edit).Single(c => c.Items.Contains("Checkbox switch")).SelectedItem = type;
+            if (conditional) All<ComboBox>(edit).Single(c => c.Items.Contains("Always")).SelectedItem = "-v";
+            Answer(edit, "Add rule");
+            Layout(profile);
+            Assert.AreEqual(0, profile.OwnedWindows.Count);
+        }
+        Add("-v", "Verbose", "Checkbox switch");
+        Add("--log", "Log label", "Text", true);
+        Add("#1", "Source", "Text");
+        Answer(profile, "Export…");
+        var export = profile.OwnedWindows.Single();
+        Layout(export);
+        var driver = All<CheckBox>(export).Single(c => Equals(c.Tag, "pack -v"));
+        driver.Focus();
+        Press(export, PhysicalKey.Space);
+        Assert.IsFalse(All<Button>(export).Single(b => Equals(b.Content, "Export selected…")).IsEnabled);
+        Answer(export, "Cancel");
+        Answer(profile, "Save profile");
+        Layout(window);
+        Assert.AreEqual("Suggestions (3)", Find<TextBlock>(window, "SuggestionCount").Text);
+        Click(window, Find<Button>(window, "SuggestFields"));
+        var review = window.OwnedWindows.Single();
+        Layout(review);
+        var parent = All<CheckBox>(review).Single(c => Equals(c.Tag, 1));
+        parent.Focus();
+        Press(review, PhysicalKey.Space);
+        Assert.IsFalse(All<Button>(review).Single(b => Equals(b.Content, "Add 2 fields")).IsEnabled);
+        Press(review, PhysicalKey.Space);
+        Answer(review, "Add 3 fields");
+        Layout(window);
+        Click(window, Find<Button>(window, "PreviewMode"));
+        var toggle = All<CheckBox>(window).Single(b => b.IsEffectivelyVisible);
+        toggle.IsChecked = false;
+        Layout(window);
+        Assert.IsFalse(Box(window, "field2").IsEffectivelyVisible);
+        Assert.IsTrue(Token(window, 2).Opacity < 1);
+        toggle.IsChecked = true;
+        Layout(window);
+        Assert.IsTrue(Box(window, "field2").IsEffectivelyVisible);
+        Assert.AreEqual(1d, Token(window, 2).Opacity);
+    });
 
     [TestMethod]
     public Task SuggestedFieldsAreOptionalSelectiveAndUndoable() => InStudio(window =>

@@ -32,7 +32,7 @@ public sealed record Field(string Id, string Kind, string Label, int? Min = null
     public VisibilityRule? ShowWhen { get; init; }
 }
 
-public sealed record VisibilityRule(string Field, string Value);
+public sealed record VisibilityRule(string Field, string Value, string? Option = null);
 
 public sealed class ProjectValidationException(string location, string message, Exception? inner = null)
     : FormatException($"{location}: {message}", inner)

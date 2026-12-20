@@ -22,7 +22,7 @@ public sealed partial class MainWindow
         try { store = new ToolProfiles(home); }
         catch (Exception ex) when (FileError(ex)) { ShowHint(ex.Message, true); return; }
         var rules = store.For(tool).Values.ToList();
-        var fields = ToolRule.FromDesign(Project).DistinctBy(r => r.Flag).ToArray();
+        var fields = ToolRule.FromDesign(Project).DistinctBy(r => r.Key).ToArray();
         var body = new StackPanel { Margin = new Thickness(22), Spacing = 14 };
         var dialog = Dialog("Tool profile", body);
         dialog.Width = 680;
@@ -59,7 +59,7 @@ public sealed partial class MainWindow
             rows.Children.Clear();
             if (rules.Count == 0)
                 rows.Children.Add(new Border { Padding = new Thickness(12), BorderBrush = line, BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(6), Child = Note("Add a flag such as --quality, -v or /out. You can also bind fields in the designer first, then reuse their settings here.") });
+                    CornerRadius = new CornerRadius(6), Child = Note("Add a flag such as --quality or a position such as #1. Set a subcommand to limit where the rule applies.") });
             foreach (var rule in rules)
             {
                 string type = Labels[Array.IndexOf(Kinds, rule.Kind)];
@@ -72,12 +72,13 @@ public sealed partial class MainWindow
                 };
                 var edit = ActionButton("Edit…", () => Edit(rule));
                 var remove = ActionButton("Remove", () => { rules.Remove(rule); Refresh(); });
-                AutomationProperties.SetName(edit, "Edit " + rule.Flag);
-                AutomationProperties.SetName(remove, "Remove " + rule.Flag);
+                AutomationProperties.SetName(edit, "Edit " + rule.Key);
+                AutomationProperties.SetName(remove, "Remove " + rule.Key);
                 remove.Classes.Add("flat");
                 var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4,
                     VerticalAlignment = VerticalAlignment.Center, Children = { edit, remove } };
-                var info = Pair(Detail(rule.Flag, rule.Label, mono: true), Detail(type, description));
+                if (rule.When != null) description = $"Only when {rule.When}  ·  {description}";
+                var info = Pair(Detail(rule.Key, rule.Label, mono: true), Detail(type, description));
                 rows.Children.Add(new Border { Padding = new Thickness(0, 10), BorderBrush = line,
                     BorderThickness = new Thickness(0, 1, 0, 0), Child = FormPreview.WithSide(info, controls) });
             }
@@ -133,7 +134,7 @@ public sealed partial class MainWindow
     {
         var body = new StackPanel { Margin = new Thickness(22), Spacing = 12 };
         var dialog = Dialog(existing == null ? "Add rule" : "Edit rule", body);
-        dialog.Width = 510;
+        dialog.Width = 570;
         var flag = new TextBox { Text = existing?.Flag, PlaceholderText = "--quality", FontFamily = "Consolas" };
         var label = new TextBox { Text = existing?.Label, PlaceholderText = "Quality" };
         var kind = new ComboBox { ItemsSource = Labels, SelectedIndex = Array.IndexOf(Kinds, existing?.Kind ?? "text"),
@@ -148,10 +149,36 @@ public sealed partial class MainWindow
         var error = Note("");
         error.IsVisible = false;
         error.Foreground = Brush.Parse("#ff9e99");
-        body.Children.Add(Pair(Labeled("Flag", flag), Labeled("Label", label)));
+        var scope = new TextBox { Text = existing?.Subcommand, PlaceholderText = "All commands", FontFamily = "Consolas" };
+        var condition = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+        var conditionRow = Labeled("Only when", condition);
+        string? pending = existing?.When;
+        void Conditions()
+        {
+            var command = scope.Text?.Trim();
+            var choices = rules.Where(r => r != existing && r.When == null && (r.Subcommand == null || r.Subcommand == command))
+                .SelectMany(r => r.Kind == "checkbox" ? new[] { r.Flag } :
+                    r.Kind == "choice" ? r.Options!.Select(v => r.Flag + "=" + v) : [])
+                .Distinct().ToList();
+            if (pending != null && !choices.Contains(pending)) choices.Add(pending);
+            conditionRow.IsVisible = choices.Count > 0;
+            condition.ItemsSource = new[] { "Always" }.Concat(choices).ToArray();
+            condition.SelectedIndex = pending == null ? 0 : choices.IndexOf(pending) + 1;
+        }
+        Conditions();
+        scope.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != TextBox.TextProperty) return;
+            pending = condition.SelectedIndex > 0 ? (string?)condition.SelectedItem : null;
+            Conditions();
+        };
+        body.Children.Add(Pair(Labeled("Flag or position", flag), Labeled("Subcommand", scope)));
+        body.Children.Add(Note("Use #1 for the first value after the subcommand. Options and their values don’t count."));
+        body.Children.Add(Labeled("Label", label));
         body.Children.Add(Labeled("Control", kind));
         body.Children.Add(bounds);
         body.Children.Add(options);
+        body.Children.Add(conditionRow);
         body.Children.Add(note);
         body.Children.Add(error);
         var apply = ActionButton(existing == null ? "Add rule" : "Update rule", Apply);
@@ -163,7 +190,8 @@ public sealed partial class MainWindow
         {
             bounds.IsVisible = Kinds[kind.SelectedIndex] == "integer";
             options.IsVisible = Kinds[kind.SelectedIndex] == "choice";
-            note.Text = Kinds[kind.SelectedIndex] == "checkbox" ? "A switch stands alone and takes no value."
+            note.Text = condition.SelectedIndex > 0 ? "When the condition is false, Studio hides the field and omits the option."
+                : Kinds[kind.SelectedIndex] == "checkbox" ? "A switch stands alone and takes no value."
                 : "Case-sensitive forms include --flag value, --flag=value and /flag:value.";
         }
 
@@ -175,17 +203,22 @@ public sealed partial class MainWindow
                 var next = new ToolRule(flag.Text?.Trim() ?? "", type, label.Text?.Trim() ?? "",
                     type == "integer" ? ParseNumber(min.Text, "Minimum") : null,
                     type == "integer" ? ParseNumber(max.Text, "Maximum") : null,
-                    type == "choice" ? (choices.Text ?? "").ReplaceLineEndings("\n").Split('\n') : null);
+                    type == "choice" ? (choices.Text ?? "").ReplaceLineEndings("\n").Split('\n') : null,
+                    string.IsNullOrWhiteSpace(scope.Text) ? null : scope.Text.Trim(),
+                    condition.SelectedIndex > 0 ? (string?)condition.SelectedItem : null);
                 if (type == "choice" && string.IsNullOrWhiteSpace(choices.Text))
                     throw new FormatException("Enter at least one choice.");
                 next.Validate();
-                if (rules.Any(r => r != existing && r.Flag == next.Flag))
-                    throw new FormatException("That flag already has a rule. Edit the existing rule instead.");
+                if (rules.Any(r => r != existing && r.Key == next.Key))
+                    throw new FormatException("That flag or position already has a rule for this command.");
+                if (next.When != null)
+                    ToolProfiles.ValidateRules([.. rules.Where(r => r != existing && r.When == null), next]);
                 dialog.Close(next);
             }
             catch (FormatException ex) { error.Text = ex.Message; error.IsVisible = true; }
         }
 
+        condition.SelectionChanged += (_, _) => Details();
         kind.SelectionChanged += (_, _) => Details();
         Details();
         dialog.Opened += (_, _) => flag.Focus();

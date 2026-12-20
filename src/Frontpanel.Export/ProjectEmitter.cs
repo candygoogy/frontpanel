@@ -188,7 +188,11 @@ public static class ProjectEmitter
             var layout = new List<string>();
             if (f.Section != null) layout.Add($"Section = {Quote(f.Section)}");
             if (f.Wide) layout.Add("Wide = true");
-            if (f.ShowWhen is { } rule) layout.Add($"ShowWhen = new VisibilityRule({Quote(rule.Field)}, {Quote(rule.Value)})");
+            if (f.ShowWhen is { } rule)
+            {
+                string option = rule.Option == null ? "" : ", " + Quote(rule.Option);
+                layout.Add($"ShowWhen = new VisibilityRule({Quote(rule.Field)}, {Quote(rule.Value)}{option})");
+            }
             string initializer = layout.Count == 0 ? "" : " { " + string.Join(", ", layout) + " }";
             fields.AppendLine($"            new Field({Quote(f.Id)}, {Quote(f.Kind)}, {Quote(f.Label)}, " +
                 $"{Number(f.Min)}, {Number(f.Max)}, {options}){initializer},");

@@ -230,9 +230,9 @@ public sealed partial class MainWindow
                 foreach (string tool in profiles?.Tools ?? [])
                 {
                     var rules = profiles!.For(tool).Values.ToArray();
-                    if (!Match(tool) && !rules.Any(r => Match(r.Flag) || Match(r.Label))) continue;
+                    if (!Match(tool) && !rules.Any(r => Match(r.Key) || Match(r.Label))) continue;
                     string count = rules.Length == 1 ? "1 rule" : $"{rules.Length} rules";
-                    Row(tool, count + "   ·   " + string.Join("  ", rules.Select(r => r.Flag)), "Export…", async () =>
+                    Row(tool, count + "   ·   " + string.Join("  ", rules.Select(r => r.Key)), "Export…", async () =>
                     {
                         if (await ReviewProfile(dialog, new(tool, rules))) hint.Text = $"Exported rules for {tool}.";
                     });

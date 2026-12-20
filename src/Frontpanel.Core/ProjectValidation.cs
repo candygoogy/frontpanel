@@ -91,6 +91,24 @@ public static class ProjectValidation
                     field.Kind == "checkbox" && group.Tokens is { Length: > 0 } && group.Tokens.All(IsToken),
                 _ => false
             };
+            string? id = project.Arguments[i] switch
+            {
+                Argument.Reference r => r.Field,
+                Argument.Conditional c => c.When,
+                _ => null
+            };
+            if (valid && id != null && fields[id].ShowWhen?.Option is { } flag)
+            {
+                string prefix = flag + (flag.StartsWith('/') ? ":" : "=");
+                valid = CommandLine.OptionPrefix(prefix) == prefix && (project.Arguments[i] switch
+                {
+                    Argument.Reference { Prefix: null } => i > 0 && project.Arguments[i - 1] is Argument.Literal prior && prior.Value == flag,
+                    Argument.Reference r => r.Prefix == prefix,
+                    Argument.Conditional c => c.Tokens.Length == 1 && c.Tokens[0] == flag,
+                    _ => false
+                });
+                if (!valid) throw new ProjectValidationException(id, $"Keep conditional option {flag} with its field or clear its visibility rule.");
+            }
             if (!valid)
                 throw new ProjectValidationException($"$.arguments[{i}]", "Invalid argument or field reference.");
         }

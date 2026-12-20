@@ -27,7 +27,7 @@ internal sealed record PortableProfile(string Tool, ToolRule[] Rules)
         // Keep all user-controlled text inspectable in the review dialog.
         static bool UnsafeText(string value) => value.Any(c => char.IsControl(c) ||
             c is >= '\u202a' and <= '\u202e' or >= '\u2066' and <= '\u2069' or '\u2028' or '\u2029');
-        if (UnsafeText(Tool) || Rules.Any(r => UnsafeText(r.Label) || r.Options?.Any(UnsafeText) == true))
+        if (UnsafeText(Tool) || Rules.Any(r => UnsafeText(r.Label) || r.When != null && UnsafeText(r.When) || r.Options?.Any(UnsafeText) == true))
             throw new FormatException("Remove control characters and text direction overrides before sharing.");
     }
 
@@ -39,7 +39,7 @@ internal sealed record PortableProfile(string Tool, ToolRule[] Rules)
     internal byte[] Encode()
     {
         Validate();
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(new Document(Format, 1, Tool, Rules), Options);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new Document(Format, Rules.Any(r => r.Advanced) ? 2 : 1, Tool, Rules), Options);
         CheckLength(bytes.Length);
         return bytes;
     }
@@ -51,8 +51,8 @@ internal sealed record PortableProfile(string Tool, ToolRule[] Rules)
         try
         {
             var data = JsonSerializer.Deserialize<Document>(bytes, Options);
-            if (data is not { Format: Format, Version: 1 })
-                throw new FormatException("Choose a Frontpanel tool profile in version 1 format.");
+            if (data is not { Format: Format, Version: 1 or 2 } || data.Version == 1 && data.Rules.Any(r => r?.Advanced == true))
+                throw new FormatException("Choose a Frontpanel tool profile in version 1 or 2 format.");
             var profile = new PortableProfile(data.Tool, data.Rules);
             profile.Validate();
             return profile;
@@ -79,7 +79,7 @@ internal sealed record PortableProfile(string Tool, ToolRule[] Rules)
     {
         foreach (var rule in Rules)
         {
-            if (!local.TryGetValue(rule.Flag, out var saved)) yield return (rule, RuleChange.New);
+            if (!local.TryGetValue(rule.Key, out var saved)) yield return (rule, RuleChange.New);
             else
             {
                 bool same = (rule with { Options = null }) == (saved with { Options = null }) &&
@@ -93,7 +93,7 @@ internal sealed record PortableProfile(string Tool, ToolRule[] Rules)
     {
         var result = new Dictionary<string, ToolRule>(local, StringComparer.Ordinal);
         foreach (var rule in Rules)
-            if (selected.Contains(rule.Flag)) result[rule.Flag] = rule;
+            if (selected.Contains(rule.Key)) result[rule.Key] = rule;
         return result.Values.ToArray();
     }
 }
