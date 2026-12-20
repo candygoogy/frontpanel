@@ -11,16 +11,51 @@ namespace Frontpanel.Tests;
 public sealed class EmissionTests
 {
     [TestMethod]
-    public async Task GeneratesIndependentApp()
+    public void LauncherIsAlwaysOneSafeExecutableName()
+    {
+        Assert.AreEqual("Video Compressor.exe", ProjectEmitter.LauncherName("Video Compressor", "ffmpeg"));
+        Assert.AreEqual("ffmpeg UI.exe", ProjectEmitter.LauncherName("ffmpeg", "FFMPEG.EXE"));
+        Assert.AreEqual("変換 2.exe", ProjectEmitter.LauncherName("変換 2", "tool"));
+        string[] pieces = ["..", "/", "\\", ":", " ", ".exe", "🙂", "\u202e", "$(Property)", "🎬", "É", "音声", "CON", "COM1", "nul", "PRN", "lpt9", "Aux", new string('a', 130)];
+        foreach (var first in pieces)
+        foreach (var second in pieces.Append(""))
+        {
+            var name = ProjectEmitter.LauncherName(first + second, "tool");
+            Assert.AreEqual(name, Path.GetFileName(name));
+            Assert.AreEqual(".exe", Path.GetExtension(name));
+            Assert.IsTrue(name.Length is > 4 and <= 66 && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0);
+            Assert.IsFalse(name.Contains("..") || name.Contains('\u202e'));
+            Assert.IsFalse(Path.GetFileNameWithoutExtension(name).ToUpperInvariant() is
+                "CON" or "COM1" or "NUL" or "PRN" or "LPT9" or "AUX");
+        }
+    }
+
+    [TestMethod]
+    public void AccentsRoundTripAndLegacyDesignsStayCompatible()
     {
         var video = ProjectJson.Read(ProjectTests.VideoJson);
+        Assert.IsNull(video.Accent);
+        Assert.IsFalse(ProjectJson.Write(video).Contains("\"accent\""));
+        foreach (var palette in AccentPalette.All)
+        {
+            var json = ProjectJson.Write(video with { Accent = palette.Id });
+            Assert.AreEqual(palette.Id, ProjectJson.Read(json).Accent);
+            Assert.AreEqual(json, ProjectJson.Write(ProjectJson.Read(json)));
+        }
+        Assert.Throws<ProjectValidationException>(() => ProjectJson.Write(video with { Accent = "unknown" }));
+    }
+
+    [TestMethod]
+    public async Task GeneratesIndependentApp()
+    {
+        var video = ProjectJson.Read(ProjectTests.VideoJson) with { Accent = "violet", Theme = "dark" };
         var tree = ProjectEmitter.Emit(video);
         var again = ProjectEmitter.Emit(video);
         CollectionAssert.AreEqual(tree.Files.Keys.ToArray(), again.Files.Keys.ToArray());
         foreach (var (path, data) in tree.Files)
         {
             Assert.IsTrue(data.Span.SequenceEqual(again.Files[path].Span), path);
-            if (path.EndsWith(".ttf")) continue;
+            if (path.EndsWith(".ttf") || path.EndsWith(".ico")) continue;
             var text = Encoding.UTF8.GetString(data.Span);
             Assert.IsFalse(text.Contains(Path.GetFullPath(Environment.CurrentDirectory)), path);
             Assert.IsFalse(text.Contains("ProjectReference") || text.Contains("Frontpanel."), path);
@@ -48,7 +83,7 @@ public sealed class EmissionTests
             Fields = [project.Fields[0] with { Label = label }, project.Fields[1]]
         };
         var tree = ProjectEmitter.Emit(project);
-        var baseline = ProjectEmitter.Emit(ProjectJson.Read(ProjectTests.VideoJson));
+        var baseline = ProjectEmitter.Emit(ProjectJson.Read(ProjectTests.VideoJson) with { Icon = "terminal" });
         CollectionAssert.AreEqual(baseline.Files.Keys.ToArray(), tree.Files.Keys.ToArray());
         foreach (var (path, data) in tree.Files)
             if (!path.EndsWith(".cs") && !path.EndsWith(".axaml"))

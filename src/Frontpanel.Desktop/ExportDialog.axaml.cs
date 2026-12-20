@@ -19,6 +19,9 @@ public sealed partial class ExportDialog : Window
     {
         this.project = project;
         ProjectTitle.Text = project.Name;
+        ToolTip.SetTip(ProjectTitle, project.Name);
+        ProjectIcon.Data = Geometry.Parse(ProjectEmitter.Icons.GetValueOrDefault(project.Icon, ProjectEmitter.Icons["terminal"]));
+        ProjectIcon.Foreground = Brush.Parse(AccentPalette.Get(project.Accent).Dark);
         SetMode(false);
         ToolName.Text = project.Tool;
         Privacy.Text = $"Preview inputs and your executable path stay local. Recipients supply {project.Tool}.";
@@ -79,7 +82,8 @@ public sealed partial class ExportDialog : Window
         SourceMode.Classes.Set("active", source);
         Title = source ? "Export source project" : "Export desktop app";
         Target.Text = source ? "C#  ·  Avalonia" : "Windows x64  ·  ZIP";
-        Dependency.Text = source ? "App, tests, build guide and notices" : "App.exe and .NET runtime included";
+        Dependency.Text = source ? "App, tests, build guide and notices" : $"{ProjectEmitter.LauncherName(project.Name, project.Tool)}  ·  Runtime included";
+        ToolTip.SetTip(Dependency, Dependency.Text);
         Requirements.Text = source
             ? "Export works offline. Building the project requires the .NET 10 SDK."
             : "Publishing requires the .NET 10 SDK and may download packages from nuget.org.";
@@ -193,7 +197,7 @@ public sealed partial class ExportDialog : Window
                 ? (await StorageProvider.OpenFolderPickerAsync(new() { Title = "Choose parent folder" })).FirstOrDefault()
                 : await StorageProvider.SaveFilePickerAsync(new()
                 {
-                    Title = "Choose a new ZIP file", SuggestedFileName = "Desktop app.zip",
+                    Title = "Choose a new ZIP file", SuggestedFileName = Path.ChangeExtension(ProjectEmitter.LauncherName(project.Name, project.Tool), ".zip"),
                     DefaultExtension = "zip", ShowOverwritePrompt = false,
                     FileTypeChoices = [new FilePickerFileType("ZIP archive") { Patterns = ["*.zip"] }]
                 });
@@ -232,7 +236,7 @@ public sealed partial class ExportDialog : Window
             else
             {
                 await new StandalonePublisher().PublishAsync(tree, destination, progress, stop.Token);
-                ShowStatus($"Exported {Path.GetFileName(destination)}. Extract the whole ZIP to run App.exe.", success: true);
+                ShowStatus($"Exported {Path.GetFileName(destination)}. Extract the whole ZIP to run {tree.LauncherName}.", success: true);
             }
             completed = true;
         }

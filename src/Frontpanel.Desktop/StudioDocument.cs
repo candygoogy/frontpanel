@@ -13,7 +13,6 @@ internal sealed class StudioDocument
     public bool Dirty { get; private set; }
     public int Selection { get; set; }
     public bool Preview { get; set; }
-    public int Accent { get; set; }
     public double Width { get; set; } = 680;
     public int CopyNumber { get; set; } = 1;
     public string Caption => FileName != null ? Path.GetFileName(FileName)

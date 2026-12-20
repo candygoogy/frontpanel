@@ -77,7 +77,6 @@ public sealed partial class MainWindow
         {
             active.Selection = selected;
             active.Preview = preview;
-            active.Accent = accent;
             active.Width = Frame.MaxWidth - 2;
             active.Editor.EndEdit();
         }
@@ -104,7 +103,6 @@ public sealed partial class MainWindow
         {
             selected = next.Selection;
             preview = next.Preview;
-            accent = next.Accent;
             Resize(next.Width);
             RenderEditor();
         }

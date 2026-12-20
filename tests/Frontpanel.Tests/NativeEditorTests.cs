@@ -920,6 +920,39 @@ public sealed class NativeEditorTests
     });
 
     [TestMethod]
+    public Task AppearancePreviewMatchesSavedDesignAndUndo() => InStudio(window =>
+    {
+        var path = Path.Combine(Profile, "custom.json");
+        window.PickSavePath = _ => Task.FromResult<string?>(path);
+        string Colour() => ((Avalonia.Media.ISolidColorBrush)Find<PathIcon>(window, "AppIcon").Foreground!).Color.ToString();
+        var original = Colour();
+        Click(window, Find<Button>(window, "Appearance"));
+        var appearance = window.OwnedWindows.Single();
+        Layout(appearance);
+        var swatch = All<Button>(appearance).Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Violet");
+        Click(appearance, swatch);
+        Assert.IsTrue(All<TextBlock>(appearance).Any(t => t.Text == "Video Compressor.exe"));
+        Assert.AreEqual(original, Colour());
+        Answer(appearance, "Apply");
+        Layout(window);
+        Assert.AreEqual(Avalonia.Media.Color.Parse("#cf9aff").ToString(), Colour());
+        Press(window, PhysicalKey.S, RawInputModifiers.Control);
+        Until(window, () => !window.Title!.StartsWith('*'));
+        Assert.AreEqual("violet", ProjectJson.Read(File.ReadAllText(path)).Accent);
+        Click(window, Find<Button>(window, "UndoButton"));
+        Assert.AreEqual(original, Colour());
+        Assert.IsTrue(window.Title!.StartsWith('*'));
+        Click(window, Find<Button>(window, "RedoButton"));
+        Assert.IsFalse(window.Title.StartsWith('*'));
+        Click(window, Find<Button>(window, "ExportButton"));
+        var export = window.OwnedWindows.Single();
+        Layout(export);
+        Assert.Contains("Video Compressor.exe", Find<TextBlock>(export, "Dependency").Text!);
+        Assert.AreEqual(Colour(), ((Avalonia.Media.ISolidColorBrush)Find<PathIcon>(export, "ProjectIcon").Foreground!).Color.ToString());
+        export.Close();
+    });
+
+    [TestMethod]
     public Task FileDropAndAppearanceStayInTheDesigner() => InStudio(window =>
     {
         var path = ProcessRunnerTests.ProbePath;

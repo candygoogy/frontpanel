@@ -17,6 +17,33 @@ public static class ProjectEmitter
         ["folder"] = "M0 0H9L12 3H24V19H0Z M2 2V17H22V5H11L8 2Z"
     }.ToFrozenDictionary();
 
+    // Only the archive entry is renamed. Build paths, resource URIs and assembly identity stay fixed.
+    public static string LauncherName(string title, string tool)
+    {
+        var stem = new StringBuilder();
+        bool space = false;
+        foreach (var rune in title.EnumerateRunes())
+        {
+            if (stem.Length >= 60) break;
+            if (Rune.IsLetterOrDigit(rune) || rune.Value is '-' or '_')
+            {
+                if (space && stem.Length != 0) stem.Append(' ');
+                stem.Append(rune);
+                space = false;
+            }
+            else space = true;
+        }
+
+        string name = stem.ToString().Trim('-', '_', ' ');
+        if (name.Length == 0) name = "Application";
+        string upper = name.ToUpperInvariant();
+        if (upper is "AUX" or "NUL" or "PRN" or "CON" ||
+            (upper.Length == 4 && upper[..3] is "COM" or "LPT" && char.IsAsciiDigit(upper[3])) ||
+            name.Equals(tool, StringComparison.OrdinalIgnoreCase) || (name + ".exe").Equals(tool, StringComparison.OrdinalIgnoreCase))
+            name += " UI";
+        return name + ".exe";
+    }
+
     public static SourceTree Emit(Project project)
     {
         var serialized = ProjectJson.Write(project);
@@ -52,9 +79,16 @@ public static class ProjectEmitter
                 Add(path["Templates/".Length..^".template".Length], template);
             }
         }
+        files.Add("App/Assets/App.ico", WindowsIcon.Create(project.Icon, AccentPalette.Get(project.Accent)));
+        Add("Product.cs", $$"""
+            using System.Reflection;
+
+            [assembly: AssemblyTitle({{Quote(project.Name)}})]
+            [assembly: AssemblyProduct({{Quote(project.Name)}})]
+            """);
         Add("FormViewModel.cs", Model(project));
         Add("BuildArguments.cs", Arguments(project));
-        return new SourceTree(files, serialized);
+        return new SourceTree(files, serialized, LauncherName(project.Name, project.Tool));
 
         void Add(string path, string code) =>
             files.Add("App/" + path, Encoding.UTF8.GetBytes(code.ReplaceLineEndings("\n").TrimEnd() + "\n"));
@@ -161,7 +195,8 @@ public static class ProjectEmitter
             {{args}}        ],
                     Fields: [
             {{fields}}        ],
-                    Rows: [{{string.Join(", ", project.Rows.Select(Strings))}}]);
+                    Rows: [{{string.Join(", ", project.Rows.Select(Strings))}}])
+                    { Accent = {{(project.Accent == null ? "null" : Quote(project.Accent))}} };
 
                 public string[] BuildArguments() =>
                     ArgumentBuilder.Build(Design, Design.Fields.ToDictionary(f => f.Id, f => Value(f.Id))).Arguments;

@@ -72,7 +72,24 @@ public sealed class StandaloneTests
         await new StandalonePublisher().PublishAsync(tree, Zip, progress, default);
         var extracted = Path.Combine(folder.FullName, "Recipient with spaces é");
         ZipFile.ExtractToDirectory(Zip, extracted);
-        foreach (var name in new[] { "App.exe", "App.dll", "App.runtimeconfig.json", "coreclr.dll",
+        var exe = Path.Combine(extracted, "Video Compressor.exe");
+        Assert.IsFalse(File.Exists(Path.Combine(extracted, "App.exe")));
+        Assert.IsTrue(File.Exists(exe));
+        var metadata = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe);
+        Assert.AreEqual("Video Compressor", metadata.FileDescription);
+        Assert.AreEqual("Video Compressor", metadata.ProductName);
+        var icon = tree.Files["App/Assets/App.ico"].ToArray();
+        var binary = File.ReadAllBytes(exe);
+        int count = BitConverter.ToUInt16(icon, 4);
+        Assert.AreEqual(9, count);
+        for (int i = 0; i < count; i++)
+        {
+            int entry = 6 + 16 * i;
+            int offset = BitConverter.ToInt32(icon, entry + 12);
+            int length = BitConverter.ToInt32(icon, entry + 8);
+            Assert.IsTrue(binary.AsSpan().IndexOf(icon.AsSpan(offset, length)) >= 0, $"Missing frame {i}");
+        }
+        foreach (var name in new[] { "App.dll", "App.runtimeconfig.json", "coreclr.dll",
             "hostfxr.dll", "System.Private.CoreLib.dll", "Assets/OFL.txt" })
             Assert.IsTrue(File.Exists(Path.Combine(extracted, name)), name);
         foreach (var file in Directory.EnumerateFiles(extracted, "*", SearchOption.AllDirectories))

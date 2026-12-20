@@ -46,6 +46,7 @@ public sealed class StandalonePublisher
                         cancellation.ThrowIfCancellationRequested();
                         if (Path.GetExtension(path) is ".pdb" or ".log") continue;
                         var name = Path.GetRelativePath(output, path).Replace('\\', '/');
+                        if (name == "App.exe") name = tree.LauncherName;
                         await using var source = File.OpenRead(path);
                         await using var entry = zip.CreateEntry(name, CompressionLevel.Fastest).Open();
                         await source.CopyToAsync(entry, cancellation).ConfigureAwait(false);

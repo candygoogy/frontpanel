@@ -12,12 +12,15 @@ dotnet build App/App.csproj -c Release
 dotnet run --project App/App.csproj -c Release
 ```
 
-The tests use sample values and never launch the command-line tool. To run the app's command, select **Choose tool** and locate a trusted executable on your computer. Review the arguments before selecting **Run**. The app starts the selected process directly with your permissions. It remembers the selection locally. **Stop** requests cancellation of the process tree.
+The tests use sample values and never launch the command-line tool. To run the app's command, select **Locate tool** and choose a trusted executable on your computer. Fill in the form, then select **Command** to review or copy the arguments before selecting **Run**. The app starts the selected process directly with your permissions. It remembers the selection locally. **Stop** requests cancellation of the process tree.
 
 ## Change the form
 
 | What to change | Where to edit |
 | --- | --- |
+| Windows product name and file description | [Product.cs](App/Product.cs) |
+| Window and executable icon | [App.ico](App/Assets/App.ico) |
+| Window title, theme and accent | [BuildArguments.cs](App/BuildArguments.cs) and [AccentPalette.cs](App/Runtime/AccentPalette.cs) |
 | Window layout and controls | [MainWindow.axaml](App/MainWindow.axaml) |
 | Field labels, options, ranges and ordered arguments | [BuildArguments.cs](App/BuildArguments.cs) |
 | Typed properties and initial values | [FormViewModel.cs](App/FormViewModel.cs) |

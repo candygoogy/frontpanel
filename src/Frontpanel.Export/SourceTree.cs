@@ -7,10 +7,13 @@ public sealed class SourceTree
     // Preserve the validated snapshot for generating matching tests, even if the editor changes.
     internal string DesignJson { get; }
 
-    internal SourceTree(SortedDictionary<string, byte[]> files, string designJson)
+    public string LauncherName { get; }
+
+    internal SourceTree(SortedDictionary<string, byte[]> files, string designJson, string launcherName)
     {
         this.files = files;
         DesignJson = designJson;
+        LauncherName = launcherName;
     }
 
     // Inspection must never let a caller change what the publisher will compile.

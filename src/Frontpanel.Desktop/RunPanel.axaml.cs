@@ -27,6 +27,8 @@ public sealed partial class RunPanel : UserControl
     public event Action<bool>? RunningChanged;
     public event Action<string>? InvalidFile;
     public bool IsRunning => runs.IsRunning;
+    public string? Executable => runs.Executable;
+    private bool standalone;
 
     public RunPanel()
     {
@@ -63,8 +65,9 @@ public sealed partial class RunPanel : UserControl
         ResetOutput();
     }
 
-    public void Connect(RunSource session, ToolSelection selection)
+    public void Connect(RunSource session, ToolSelection selection, bool standalone = false)
     {
+        this.standalone = standalone;
         editor = session;
         tools = selection;
         runs = new RunSession(session, selection);
@@ -74,12 +77,21 @@ public sealed partial class RunPanel : UserControl
     public void Refresh()
     {
         var path = runs.Executable;
-        ToolAction.Text = path == null ? "Choose tool" : "Change tool";
+        ToolAction.Text = path != null ? "Change tool" : standalone ? "Locate tool" : "Choose tool";
+        ChooseTool.Classes.Set("primary", standalone && path == null);
         AutomationProperties.SetName(ChooseTool, ToolAction.Text);
-        Resolved.FontFamily = path == null ? FontFamily : Mono;
-        Resolved.Text = path == null ? $"Choose a trusted executable for {editor.Design.Tool}."
-            : editor.Preview is { } preview ? CommandLine.Format(new(path, preview.Arguments)) : path;
-        ToolTip.SetTip(Resolved, Resolved.Text);
+        string? command = path != null && editor.Preview is { } preview
+            ? CommandLine.Format(new(path, preview.Arguments)) : null;
+        Resolved.FontFamily = path == null || standalone ? FontFamily : Mono;
+        if (standalone)
+        {
+            int count = editor.Preview?.Arguments.Length ?? 0;
+            Resolved.Text = path == null ? $"Select a trusted copy of {editor.Design.Tool} on this PC."
+                : editor.InputError ?? (count == 1 ? "Ready  ·  1 argument" : $"Ready  ·  {count} arguments");
+            ToolTip.SetTip(ChooseTool, path ?? "Choose the executable to remember on this PC");
+        }
+        else Resolved.Text = command ?? path ?? $"Choose a trusted executable for {editor.Design.Tool}.";
+        ToolTip.SetTip(Resolved, command ?? Resolved.Text);
         RunButton.IsEnabled = path != null && editor.Preview != null && editor.CanUseDesign && !IsRunning;
     }
 
@@ -203,6 +215,7 @@ public sealed partial class RunPanel : UserControl
     {
         if (!IsRunning) return;
         SetOutcome("Stopping…");
+        if (standalone) Resolved.Text = "Stopping…";
         StopButton.IsEnabled = false;
         runs.Stop();
     }
@@ -217,6 +230,7 @@ public sealed partial class RunPanel : UserControl
         RunButton.IsVisible = ChooseTool.IsEnabled = false;
         EmptyOutput.Text = "Waiting for output…";
         SetOutcome("Running");
+        if (standalone) Resolved.Text = "Running…";
         clock.Restart();
         timer.Start();
         RunningChanged?.Invoke(true);

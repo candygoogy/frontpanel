@@ -3,6 +3,9 @@ using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Frontpanel.Core;
 using Avalonia.Headless;
 using Avalonia.VisualTree;
 using Frontpanel.Runtime;
@@ -50,21 +53,66 @@ internal static class GeneratedAppChecks
             var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(GeneratedAppChecks).Assembly);
             await session.Dispatch(() =>
             {
-                var window = (Window)Activator.CreateInstance(app.GetType("GeneratedApp.MainWindow")!)!;
+                string? previous = Environment.GetEnvironmentVariable("FRONTPANEL_DATA_HOME");
+                Environment.SetEnvironmentVariable("FRONTPANEL_DATA_HOME", Path.Combine(target, "local"));
+                Window? window = null;
                 try
                 {
+                    window = (Window)Activator.CreateInstance(app.GetType("GeneratedApp.MainWindow")!)!;
                     window.Show();
                     window.UpdateLayout();
                     var run = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "RunButton");
                     Assert.AreEqual(window.ActualThemeVariant, run.ActualThemeVariant, "Run controls must follow the app theme.");
                     Assert.IsTrue(window.GetVisualDescendants().OfType<TextBlock>().Any(b => b.Text == label));
+                    Assert.IsNotNull(window.Icon);
+                    if (window.Title == "Video Compressor")
+                    {
+                        if (label == "Quality (CRF)")
+                            Assert.AreEqual(Color.Parse("#cf9aff"), ((ISolidColorBrush)window.Resources["AccentInk"]!).Color);
+                        CheckCommand(window, expected);
+                    }
                 }
-                finally { window.Close(); }
+                finally
+                {
+                    window?.Close();
+                    Environment.SetEnvironmentVariable("FRONTPANEL_DATA_HOME", previous);
+                }
             }, default).WaitAsync(TimeSpan.FromSeconds(15));
         }
         finally
         {
             context.Unload();
         }
+    }
+
+    private static void CheckCommand(Window window, string[] expected)
+    {
+        window.Width = window.MinWidth;
+        window.Height = window.MinHeight;
+        window.UpdateLayout();
+        var review = window.FindControl<Button>("Review")!;
+        Assert.IsFalse(review.IsEnabled);
+        window.FindControl<TextBox>("Input1")!.Text = expected[1];
+        window.FindControl<Slider>("Input3")!.Value = 28;
+        window.FindControl<TextBox>("Input5")!.Text = expected[8];
+        window.UpdateLayout();
+        Assert.IsTrue(review.IsEnabled);
+        var run = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "RunButton");
+        Assert.IsFalse(run.IsEnabled, "Review must not trust an executable.");
+        review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var dialog = window.OwnedWindows.Single();
+        try
+        {
+            dialog.UpdateLayout();
+            var text = dialog.GetVisualDescendants().OfType<TextBox>().Single();
+            Assert.IsTrue(text.IsReadOnly);
+            Assert.IsTrue(dialog.GetVisualDescendants().OfType<Button>().Any(b => Equals(b.Content, "Copy command")));
+            var parsed = CommandLine.Parse(text.Text!);
+            Assert.AreEqual("ffmpeg", parsed.Tool);
+            CollectionAssert.AreEqual(expected, parsed.Arguments);
+        }
+        finally { dialog.Close(); }
+        window.FindControl<TextBox>("Input1")!.Text = "";
+        Assert.IsFalse(review.IsEnabled);
     }
 }

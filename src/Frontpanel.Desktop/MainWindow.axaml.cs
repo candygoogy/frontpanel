@@ -13,7 +13,6 @@ namespace Frontpanel.Desktop;
 
 public sealed partial class MainWindow : Window
 {
-    private static readonly string[] Colors = ["#3855e5", "#8140cd", "#ce376a", "#b85211", "#05836f"];
     private static readonly string[] Kinds = ["text", "openFile", "saveFile", "integer", "choice", "checkbox"];
     private static readonly string[] Labels = ["Text", "Open file", "Save file", "Integer slider", "Choice", "Checkbox switch"];
     private EditorSession editor => active!.Editor;
@@ -23,7 +22,6 @@ public sealed partial class MainWindow : Window
     private bool preview;
     private bool showCompactFields;
     private bool showDesktopFields = true;
-    private int accent;
     private Project Project => editor.Design;
     private string? SelectedId => selected < 0 ? null : EditorSession.Binding(Project.Arguments[selected]);
 
@@ -180,6 +178,7 @@ public sealed partial class MainWindow : Window
         DesignMode.Classes.Set("active", !preview);
         PreviewMode.Classes.Set("active", preview);
         AppTitle.Text = Project.Name;
+        ToolTip.SetTip(AppTitle, Project.Name);
         ToolName.Text = ">_ " + Project.Tool;
         ToolTip.SetTip(ToolName, Project.Tool);
         RefreshForm();
@@ -192,7 +191,7 @@ public sealed partial class MainWindow : Window
     private void RefreshForm()
     {
         bool dark = ApplyTheme();
-        var color = Brush.Parse(dark ? DarkColors[accent] : Colors[accent]);
+        var color = AppAccent.Apply(FormTheme, Project.Accent, dark);
         AppIcon.Foreground = color;
         AppIcon.Data = Geometry.Parse(Icons.GetValueOrDefault(Project.Icon, Icons["terminal"]));
         form = new FormPreview(editor, preview, color, dark);

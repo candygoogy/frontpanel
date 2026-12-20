@@ -4,7 +4,11 @@ using System.Text.Json.Serialization;
 namespace Frontpanel.Core;
 
 public sealed record Project(int Version, string Name, string Icon, string Theme, string Tool,
-    Argument[] Arguments, Field[] Fields, string[][] Rows);
+    Argument[] Arguments, Field[] Fields, string[][] Rows)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Accent { get; init; }
+}
 
 public abstract record Argument
 {

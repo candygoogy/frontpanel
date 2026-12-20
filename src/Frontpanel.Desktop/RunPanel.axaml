@@ -32,6 +32,9 @@
       <Setter Property="Background" Value="{DynamicResource AccentHover}"/>
       <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
     </Style>
+    <Style Selector="Button.primary Path">
+      <Setter Property="Stroke" Value="{DynamicResource OnAccent}"/>
+    </Style>
     <Style Selector="Button.open">
       <Setter Property="Background" Value="{DynamicResource SegmentFill}"/>
       <Setter Property="Foreground" Value="{DynamicResource AccentInk}"/>

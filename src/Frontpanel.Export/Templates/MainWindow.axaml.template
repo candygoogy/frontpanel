@@ -1,23 +1,35 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:GeneratedApp"
-        x:Class="GeneratedApp.MainWindow" Width="740" MinWidth="480" MinHeight="360"
+        x:Class="GeneratedApp.MainWindow" Icon="/Assets/App.ico" Width="720" MinWidth="480" MinHeight="360"
         WindowStartupLocation="CenterScreen">
   <Grid RowDefinitions="Auto,*,Auto,Auto">
-    <Border BorderBrush="#44788195" BorderThickness="0,0,0,1" Padding="24,20">
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-        <PathIcon Width="24" Height="22" Foreground="{DynamicResource AccentInk}" Data="__ICON__"/>
-        <TextBlock Grid.Column="1" x:Name="Heading" FontWeight="SemiBold" FontSize="20" TextWrapping="Wrap"/>
-        <TextBlock Grid.Column="2" x:Name="ToolName" Classes="note" FontFamily="Consolas" MaxWidth="140" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    <Border Background="{DynamicResource PanelFill}" BorderBrush="{DynamicResource PanelLine}"
+            BorderThickness="0,0,0,1" Padding="24,16">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+        <Border Background="{DynamicResource SegmentFill}" CornerRadius="9" Width="44" Height="44">
+          <PathIcon Width="25" Height="22" Foreground="{DynamicResource AccentInk}" Data="__ICON__"/>
+        </Border>
+        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+          <TextBlock x:Name="Heading" FontWeight="SemiBold" FontSize="20" TextTrimming="CharacterEllipsis"/>
+          <TextBlock x:Name="ToolName" Classes="note" FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+        <Button Grid.Column="2" x:Name="Review" Classes="flat" VerticalAlignment="Center"
+                AutomationProperties.Name="Review command">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Path Width="18" Height="18" Stroke="{DynamicResource Ink}" StrokeThickness="1.5" Data="M2 4L8 9L2 14 M10 14H17"/>
+            <TextBlock Text="Command" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
       </Grid>
     </Border>
     <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel x:Name="Form" Margin="26,20" Spacing="18">
+      <StackPanel x:Name="Form" Margin="24,20" Spacing="17">
 __ROWS__
       </StackPanel>
     </ScrollViewer>
     <TextBlock Grid.Row="2" x:Name="Message" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
-               Foreground="{DynamicResource DangerInk}" Margin="24,10" FontSize="13"/>
+               Classes="note error" IsVisible="False" Margin="24,4,24,14" FontSize="13"/>
     <local:RunPanel Grid.Row="3" x:Name="Execution"/>
   </Grid>
 </Window>

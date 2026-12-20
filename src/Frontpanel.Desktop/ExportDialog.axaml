@@ -22,7 +22,7 @@
   <Grid RowDefinitions="Auto,*,Auto">
     <Border BorderBrush="{DynamicResource PanelLine}" Background="{DynamicResource Surface}" BorderThickness="0,0,0,1" Padding="21,15">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
-        <Path Classes="glyph" Stroke="{DynamicResource AccentInk}" Data="M1 5L9 1L17 5V13L9 17L1 13Z M1 5L9 9L17 5 M9 9V17 M5 3L13 7"/>
+        <PathIcon x:Name="ProjectIcon" Width="22" Height="20"/>
         <TextBlock Grid.Column="1" x:Name="ProjectTitle" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         <Path Grid.Column="2" Classes="glyph" Data="M3 4L8 9L3 14 M10 14H16"/>
         <TextBlock Grid.Column="3" x:Name="ToolName" FontFamily="Consolas" Classes="note" MaxWidth="190"
@@ -50,7 +50,7 @@
           </Border>
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
             <TextBlock x:Name="Target" FontSize="13" FontWeight="SemiBold"/>
-            <TextBlock Grid.Column="1" x:Name="Dependency" Classes="note" TextAlignment="Right"/>
+            <TextBlock Grid.Column="1" x:Name="Dependency" Classes="note" TextAlignment="Right" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
           </Grid>
           <TextBlock Classes="note" x:Name="Requirements"/>
         </StackPanel>

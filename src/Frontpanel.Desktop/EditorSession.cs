@@ -37,7 +37,10 @@ public sealed class EditorSession : RunSource
     }
 
     public void SetAppearance(string name, string icon, string theme) =>
-        Commit(current with { Project = Design with { Name = name, Icon = icon, Theme = theme } });
+        SetAppearance(name, icon, theme, Design.Accent);
+
+    public void SetAppearance(string name, string icon, string theme, string? accent) =>
+        Commit(current with { Project = Design with { Name = name, Icon = icon, Theme = theme, Accent = accent } });
 
     public void SetFile(string id, string path)
     {

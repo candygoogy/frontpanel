@@ -13,6 +13,7 @@ public static class ProjectValidation
         RequireName(project.Icon, "$.icon");
         if (project.Theme is not ("system" or "light" or "dark"))
             throw new ProjectValidationException("$.theme", "Expected system, light or dark.");
+        AccentPalette.Get(project.Accent);
         RequireName(project.Tool, "$.tool");
         if (project.Tool.IndexOfAny("\\/:*?\"<>|".ToCharArray()) >= 0 ||
             project.Tool.EndsWith('.') || project.Tool.EndsWith(' '))
