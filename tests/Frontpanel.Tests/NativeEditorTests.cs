@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
+using Frontpanel.Core;
 using Frontpanel.Desktop;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -423,9 +424,18 @@ public sealed class NativeEditorTests
         Click(window, button);
         var dialog = window.OwnedWindows.Single();
         Layout(dialog);
-        var review = Find<TextBox>(dialog, "Review").Text!;
-        Assert.IsTrue(review.Contains("-crf") && review.Contains("23") && review.Contains("libx265"));
-        Assert.IsFalse(review.Contains("private-session-path") || review.Contains("output.mp4"));
+        string Review() => string.Join("\n", Find<StackPanel>(dialog, "Review").GetVisualDescendants()
+            .OfType<TextBlock>().Select(t => t.Text));
+        Assert.Contains("Field", Review());
+        Assert.Contains("libx264 · libx265", Review());
+        foreach (var view in new[] { "ExactValues", "ByField" })
+        {
+            Click(dialog, Find<Button>(dialog, view));
+            string review = Review();
+            Assert.Contains(view == "ExactValues" ? "[\"libx264\",\"libx265\"]" : "libx264 · libx265", review);
+            Assert.IsTrue(review.Contains("-crf") && review.Contains("23"));
+            Assert.IsFalse(review.Contains("private-session-path") || review.Contains("output.mp4") || review.Contains("28"));
+        }
         var publish = Find<Button>(dialog, "Publish");
         Assert.IsFalse(publish.IsEnabled);
         Click(dialog, Find<Button>(dialog, "SourceMode"));
@@ -447,6 +457,76 @@ public sealed class NativeEditorTests
         Click(dialog, Find<Button>(dialog, "Cancel"));
         Assert.IsFalse(window.OwnedWindows.Any());
         Assert.IsFalse(Find<RunPanel>(window, "Execution").IsRunning);
+    });
+
+    [TestMethod]
+    public Task ExportReviewKeepsLongArgumentsAndSwitchesAtMinimumWidth() => InStudio(window =>
+    {
+        var path = @"D:\Media\" + new string('w', 120) + ".wav";
+        var project = new Project(1, "Sample", "video", "dark", "ffmpeg",
+            [new Argument.Literal(path), new Argument.Conditional("mute", ["-an", ""])],
+            [new Field("mute", "checkbox", "Mute audio")], [["mute"]]);
+        var dialog = new ExportDialog { Width = 490 };
+        _ = dialog.ShowFor(window, project);
+        Layout(dialog);
+        var review = Find<StackPanel>(dialog, "Review");
+        var cells = review.GetVisualDescendants().OfType<SelectableTextBlock>();
+        var literal = cells.Single(t => t.Text == path);
+        Assert.IsTrue(literal.TranslatePoint(new Point(literal.Bounds.Width, 0), review)!.Value.X <= review.Bounds.Width);
+        Assert.IsTrue(cells.Any(t => t.Text == "Switch · Mute audio"));
+        Assert.Contains("path", Find<TextBlock>(dialog, "ReviewHint").Text!);
+        Click(dialog, Find<Button>(dialog, "ExactValues"));
+        Assert.IsTrue(cells.Any(t => t.Text == "[\"-an\",\"\"]"));
+        Assert.IsTrue(cells.Any(t => t.Text == System.Text.Json.JsonSerializer.Serialize(path)));
+        dialog.Close();
+    });
+
+    [TestMethod]
+    public Task ExportOffersUnusedNamesOnlyOnConflictAndRechecksAcceptance() => InStudio(window =>
+    {
+        var root = Directory.CreateTempSubdirectory("frontpanel-names-");
+        try
+        {
+            Click(window, Find<Button>(window, "ExportButton"));
+            var dialog = window.OwnedWindows.Single();
+            var destination = Find<TextBox>(dialog, "Destination");
+            var publish = Find<Button>(dialog, "Publish");
+            var use = Find<Button>(dialog, "UseSuggestion");
+            void ExpectSuggestion(string label)
+            {
+                Assert.IsTrue(SpinWait.SpinUntil(() =>
+                {
+                    Layout(dialog);
+                    return use.IsVisible && Equals(label, use.Content);
+                }, TimeSpan.FromSeconds(3)), label);
+                Assert.IsFalse(publish.IsEnabled);
+            }
+            string Zip(string suffix) => Path.Combine(root.FullName, $"My.video{suffix}.zip");
+            File.WriteAllText(Zip(""), "keep");
+            Directory.CreateDirectory(Zip(" 2"));
+            destination.Text = Zip("");
+            ExpectSuggestion("Use My.video 3.zip");
+            File.WriteAllText(Zip(" 3"), "taken");
+            Click(dialog, use);
+            ExpectSuggestion("Use My.video 4.zip");
+            Click(dialog, use);
+            Assert.AreEqual(Zip(" 4"), destination.Text);
+            Assert.IsTrue(publish.IsEnabled);
+            Assert.IsFalse(use.IsVisible);
+            Assert.IsFalse(Path.Exists(Zip(" 4")));
+            Assert.AreEqual("keep", File.ReadAllText(Zip("")));
+            Click(dialog, Find<Button>(dialog, "SourceMode"));
+            Directory.CreateDirectory(Path.Combine(root.FullName, "AppSource"));
+            File.WriteAllText(Path.Combine(root.FullName, "AppSource 2"), "keep");
+            destination.Text = root.FullName;
+            ExpectSuggestion("Use AppSource 3");
+            Click(dialog, use);
+            Assert.AreEqual("AppSource 3", Find<TextBox>(dialog, "FolderName").Text);
+            Assert.IsTrue(publish.IsEnabled);
+            Assert.IsFalse(Path.Exists(Path.Combine(root.FullName, "AppSource 3")));
+            Click(dialog, Find<Button>(dialog, "Cancel"));
+        }
+        finally { root.Delete(recursive: true); }
     });
 
     [TestMethod]

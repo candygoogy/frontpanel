@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
@@ -13,13 +12,17 @@ public sealed partial class ExportDialog : Window
     private Project project = null!;
     private CancellationTokenSource? active;
     private bool source;
+    private string? suggestion;
+    private CancellationTokenSource? search;
 
     public Task ShowFor(Window owner, Project project)
     {
         this.project = project;
         ProjectTitle.Text = project.Name;
         SetMode(false);
-        Review.Text = ReviewText(project);
+        ToolName.Text = project.Tool;
+        Privacy.Text = $"Preview inputs and your executable path stay local. Recipients supply {project.Tool}.";
+        ShowReview(false);
         return ShowDialog(owner);
     }
 
@@ -28,6 +31,21 @@ public sealed partial class ExportDialog : Window
         InitializeComponent();
         DesktopMode.Click += (_, _) => { if (source) SetMode(false); };
         SourceMode.Click += (_, _) => { if (!source) SetMode(true); };
+        ByField.Click += (_, _) => ShowReview(false);
+        ExactValues.Click += (_, _) => ShowReview(true);
+        Destination.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != TextBox.TextProperty) return;
+            ToolTip.SetTip(Destination, Destination.Text);
+            ValidateDestination();
+        };
+        UseSuggestion.Click += (_, _) =>
+        {
+            if (suggestion == null) return;
+            if (source) FolderName.Text = Path.GetFileName(suggestion);
+            else Destination.Text = suggestion;
+        };
+        Closed += (_, _) => search?.Cancel();
         FolderName.PropertyChanged += (_, e) =>
         {
             if (source && e.Property == TextBox.TextProperty) ValidateDestination();
@@ -46,6 +64,14 @@ public sealed partial class ExportDialog : Window
         };
     }
 
+    private void ShowReview(bool exact)
+    {
+        ByField.Classes.Set("active", !exact);
+        ExactValues.Classes.Set("active", exact);
+        ExportReview.Populate(project, Review, ReviewHint, exact);
+        ReviewScroll.Offset = default;
+    }
+
     private void SetMode(bool exportSource)
     {
         source = exportSource;
@@ -53,17 +79,16 @@ public sealed partial class ExportDialog : Window
         SourceMode.Classes.Set("active", source);
         Title = source ? "Export source project" : "Export desktop app";
         Target.Text = source ? "C#  ·  Avalonia" : "Windows x64  ·  ZIP";
-        Dependency.Text = source
-            ? "Create an editable app with tests, build instructions and dependency notices. Source changes stay separate from the design."
-            : "Extract the whole ZIP and open App.exe. The .NET runtime is included. " +
-              $"Recipients choose their own trusted copy of {project.Tool}.";
+        Dependency.Text = source ? "App, tests, build guide and notices" : "App.exe and .NET runtime included";
         Requirements.Text = source
-            ? $"Export works offline. Building requires the .NET 10 SDK. Supply {project.Tool} separately to run commands."
-            : "Publishing needs the .NET 10 SDK. The first build may download packages from nuget.org.";
+            ? "Export works offline. Building the project requires the .NET 10 SDK."
+            : "Publishing requires the .NET 10 SDK and may download packages from nuget.org.";
+        DestinationIcon.Data = Geometry.Parse(source
+            ? "M1 14V2H7L9 5H14V7 M3 7H16L14 14H1Z"
+            : "M3 1H11L15 5V17H3Z M7 1V3H9V5H7V7H9V9H7 M7 11H9V14H7Z");
         DestinationLabel.Text = source ? "Parent folder" : "Destination";
         Destination.PlaceholderText = source ? "Choose an existing folder" : "Choose a new ZIP file";
         Destination.Text = "";
-        ToolTip.SetTip(Destination, null);
         FolderRow.IsVisible = source;
         Publish.Content = source ? "Export source" : "Export ZIP";
         ValidateDestination();
@@ -72,7 +97,10 @@ public sealed partial class ExportDialog : Window
     private string? ValidateDestination()
     {
         Publish.IsEnabled = false;
-        ShowStatus("");
+        search?.Cancel();
+        suggestion = null;
+        Conflict.IsVisible = UseSuggestion.IsVisible = false;
+        ShowStatus("Choose a destination.");
         var path = Destination.Text;
         if (string.IsNullOrEmpty(path)) return null;
         if (source)
@@ -81,48 +109,78 @@ public sealed partial class ExportDialog : Window
             if (string.IsNullOrWhiteSpace(name) || name != name.Trim() || name.EndsWith('.') ||
                 name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             {
-                ShowStatus("Enter a single folder name without a path.", true);
+                ShowProblem("Enter a single folder name without a path.");
                 return null;
             }
             path = Path.Combine(path, name);
         }
         else if (!path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
         {
-            ShowStatus("Choose a file name ending in .zip.", true);
+            ShowProblem("Choose a file name ending in .zip.");
             return null;
         }
         if (Path.Exists(path))
         {
-            ShowStatus(source ? "That folder already exists. Choose a new name." :
-                "Choose a new ZIP name. Existing files are never replaced.", true);
+            ShowProblem(source ? "That folder already exists." : "That ZIP already exists.");
+            SuggestName(path);
             return null;
         }
+        ShowStatus("Ready to export", success: true);
         Publish.IsEnabled = true;
         return path;
     }
 
-    private static string ReviewText(Project project)
+    private void ShowProblem(string message)
     {
-        List<string> lines = [];
-        foreach (var argument in project.Arguments)
-        {
-            if (argument is Argument.Literal literal)
-                lines.Add($"Fixed    {JsonSerializer.Serialize(literal.Value)}");
-            if (argument is Argument.Conditional group)
-                lines.Add($"Switch   {group.When}  {JsonSerializer.Serialize(group.Tokens)}");
-        }
-        foreach (var field in project.Fields)
-        {
-            if (field.Default.ValueKind != JsonValueKind.Undefined)
-                lines.Add($"Default  {field.Label}  {field.Default.GetRawText()}");
-            if (field.Options != null)
-                lines.Add($"Options  {field.Label}  {JsonSerializer.Serialize(field.Options)}");
-        }
-        return lines.Count == 0 ? "No fixed arguments or defaults." : string.Join(Environment.NewLine, lines);
+        Conflict.IsVisible = true;
+        Problem.Text = message;
+        ShowStatus("Existing files stay unchanged.");
     }
 
-    private void ShowStatus(string message, bool error = false)
+    private async void SuggestName(string path)
     {
+        using var request = new CancellationTokenSource();
+        search = request;
+        string extension = source ? "" : Path.GetExtension(path);
+        string stem = Path.GetFileName(path)[..^extension.Length];
+        int split = stem.LastIndexOf(' ');
+        int start = 2;
+        if (split > 0 && int.TryParse(stem.AsSpan(split + 1), out int number) && number is >= 2 and < int.MaxValue)
+        {
+            start = number + 1;
+            stem = stem[..split];
+        }
+
+        try
+        {
+            // A busy or networked directory must not block typing or replace a newer suggestion.
+            var result = await Task.Run(() =>
+            {
+                string parent = Path.GetDirectoryName(path)!;
+                for (long i = start; ; i++)
+                {
+                    request.Token.ThrowIfCancellationRequested();
+                    string candidate = Path.Combine(parent, $"{stem} {i}{extension}");
+                    if (!Path.Exists(candidate)) return candidate;
+                }
+            });
+            if (request.IsCancellationRequested) return;
+            suggestion = result;
+            string name = Path.GetFileName(result);
+            UseSuggestion.Content = name.Length <= 24 ? $"Use {name}" : $"Use …{name[^21..]}";
+            ToolTip.SetTip(UseSuggestion, result);
+            UseSuggestion.IsVisible = true;
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            if (search == request) search = null;
+        }
+    }
+
+    private void ShowStatus(string message, bool error = false, bool success = false)
+    {
+        CheckMark.IsVisible = success;
         Status.Foreground = Brush.Parse(error ? "#ff9e99" : "#aab5c2");
         Status.Text = message;
     }
@@ -140,9 +198,8 @@ public sealed partial class ExportDialog : Window
                     FileTypeChoices = [new FilePickerFileType("ZIP archive") { Patterns = ["*.zip"] }]
                 });
             if (file?.TryGetLocalPath() is not string path) return;
-            Destination.Text = path;
-            ToolTip.SetTip(Destination, path);
-            ValidateDestination();
+            if (Destination.Text == path) ValidateDestination();
+            else Destination.Text = path;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -162,6 +219,7 @@ public sealed partial class ExportDialog : Window
         {
             if (active == stop && !stop.IsCancellationRequested) ShowStatus(message);
         });
+        bool completed = false;
         try
         {
             var tree = ProjectEmitter.Emit(project);
@@ -169,13 +227,14 @@ public sealed partial class ExportDialog : Window
             {
                 ShowStatus("Writing source files…");
                 await SourceExporter.ExportAsync(tree, destination, stop.Token);
-                ShowStatus($"Exported {Path.GetFileName(destination)}. Open README.md for build instructions.");
+                ShowStatus($"Exported {Path.GetFileName(destination)}. Open README.md for build instructions.", success: true);
             }
             else
             {
                 await new StandalonePublisher().PublishAsync(tree, destination, progress, stop.Token);
-                ShowStatus($"Exported {Path.GetFileName(destination)}. Extract the whole ZIP to run App.exe.");
+                ShowStatus($"Exported {Path.GetFileName(destination)}. Extract the whole ZIP to run App.exe.", success: true);
             }
+            completed = true;
         }
         catch (OperationCanceledException) { ShowStatus("Export cancelled."); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
@@ -189,7 +248,8 @@ public sealed partial class ExportDialog : Window
             Progress.IsVisible = false;
             Cancel.Content = "Close";
             Modes.IsEnabled = FolderRow.IsEnabled = Cancel.IsEnabled = Browse.IsEnabled = true;
-            Publish.IsEnabled = !Path.Exists(destination);
+            if (!completed && Path.Exists(destination)) ValidateDestination();
+            else Publish.IsEnabled = !completed;
         }
     }
 }
