@@ -1479,6 +1479,129 @@ public sealed class NativeEditorTests
     });
 
     [TestMethod]
+    public Task LibraryProfileTransferReviewsChangesAndUpdatesStartScreen() => InStudio(window =>
+    {
+        var start = Find<StartScreen>(window, "Start");
+        start.FindControl<TextBox>("CommandInput")!.Text = "pack /v --level 4";
+        Layout(window);
+        var store = new ToolProfiles(Profile);
+        var color = new ToolRule("--color", "choice", "Color", Options: ["red", "blue"]);
+        store.Save("pack", [new("--level", "text", "Local"), color, new("--local", "text", "Unshared")]);
+        string input = Path.Combine(Profile, "input.json"), output = Path.Combine(Profile, "out.json");
+        var profile = new PortableProfile("PACK.exe", [new("/v", "checkbox", "Verbose"),
+            new("--level", "integer", "Level", 1, 10), color]);
+        File.WriteAllBytes(input, profile.Encode());
+        window.PickProfilePath = (_, suggested) => Task.FromResult<string?>(suggested == null ? input : output);
+        Click(window, start.FindControl<Button>("LibraryButton")!);
+        var library = window.OwnedWindows.Single();
+        Answer(library, "Profiles");
+        Window Review()
+        {
+            Answer(library, "Import profile…");
+            Until(library, () => library.OwnedWindows.Count == 1);
+            var prompt = library.OwnedWindows.Single();
+            Layout(prompt);
+            return prompt;
+        }
+        CheckBox Rule(Window prompt, string flag) => All<CheckBox>(prompt).Single(c => Equals(c.Tag, flag));
+        var review = Review();
+        Assert.IsFalse(Rule(review, "--color").IsEnabled);
+        Assert.IsFalse(Rule(review, "--level").IsChecked);
+        Assert.IsTrue(Rule(review, "/v").IsChecked);
+        Answer(review, "Cancel");
+        Assert.AreEqual(3, new ToolProfiles(Profile).For("pack").Count);
+        review = Review();
+        Rule(review, "--level").Focus();
+        Press(review, PhysicalKey.Space);
+        Assert.IsTrue(All<TextBlock>(review).Any(t => t.Text!.Contains("1 to replace")));
+        Answer(review, "Import selected");
+        Layout(library);
+        var saved = new ToolProfiles(Profile).For("pack");
+        Assert.AreEqual(4, saved.Count);
+        Assert.AreEqual("integer", saved["--level"].Kind);
+        Assert.AreEqual("Unshared", saved["--local"].Label);
+        review = Review();
+        Assert.IsFalse(All<Button>(review).Single(b => Equals(b.Content, "Import selected")).IsEnabled);
+        Assert.IsTrue(All<TextBlock>(review).Any(t => t.Text?.Contains("No changes are needed") == true));
+        Answer(review, "Close");
+        All<TextBox>(library).Single().Text = "Verbose";
+        Layout(library);
+        Answer(library, "Export…");
+        review = library.OwnedWindows.Single();
+        Layout(review);
+        Rule(review, "--local").Focus();
+        Press(review, PhysicalKey.Space);
+        Answer(review, "Export selected…");
+        Until(library, () => library.OwnedWindows.Count == 0);
+        var shared = PortableProfile.Decode(File.ReadAllBytes(output));
+        Assert.AreEqual(3, shared.Rules.Length);
+        Assert.IsFalse(File.ReadAllText(output).Contains("Unshared"));
+        Assert.AreEqual(4, new ToolProfiles(Profile).For("pack").Count);
+        Answer(library, "Close");
+        Layout(window);
+        start.Submit();
+        Layout(window);
+        Assert.AreEqual("0", Find<TextBlock>(window, "FieldCount").Text);
+        Click(window, Find<Button>(window, "SuggestFields"));
+        Answer(window.OwnedWindows.Single(), "Add 2 fields");
+        Layout(window);
+        Assert.AreEqual(10d, All<Slider>(window).Single().Maximum);
+        Assert.IsFalse(All<RunPanel>(window).Single().IsRunning);
+    }, start: true);
+
+    [TestMethod]
+    public Task ProfileImportPreservesConcurrentEditsAndRecoversFromInvalidFiles() => InStudio(window =>
+    {
+        string input = Path.Combine(Profile, "external.json");
+        Directory.CreateDirectory(Profile);
+        File.WriteAllText(input, "null");
+        window.PickProfilePath = (_, _) => Task.FromResult<string?>(input);
+        var start = Find<StartScreen>(window, "Start");
+        Click(window, start.FindControl<Button>("LibraryButton")!);
+        var library = window.OwnedWindows.Single();
+        Answer(library, "Profiles");
+        Answer(library, "Import profile…");
+        Until(library, () => All<TextBlock>(library).Any(t => t.Text?.Contains("version 1") == true));
+        Assert.IsFalse(File.Exists(Path.Combine(Profile, "profiles.json")));
+        File.WriteAllBytes(input, new PortableProfile("custom", [new("-v", "checkbox", "Incoming")]).Encode());
+        Answer(library, "Import profile…");
+        Until(library, () => library.OwnedWindows.Count == 1);
+        var review = library.OwnedWindows.Single();
+        new ToolProfiles(Profile).Save("custom", [new("-v", "checkbox", "Other window")]);
+        Answer(review, "Import selected");
+        Assert.IsTrue(All<TextBlock>(review).Any(t => t.Text?.Contains("another window") == true));
+        Assert.AreEqual("Other window", new ToolProfiles(Profile).For("custom")["-v"].Label);
+        Answer(review, "Cancel");
+        Answer(library, "Close");
+    }, start: true);
+
+    [TestMethod]
+    public Task ToolProfileDraftExportsWithoutSavingOrOverwriting() => InStudio(window =>
+    {
+        Submit(window, "NewCommand", "probe --gain=7 --token private");
+        Click(window, Find<Button>(window, "SuggestFields"));
+        Answer(window.OwnedWindows.Single(), "Add 2 fields");
+        Layout(window);
+        var dialog = ProfileDialog(window);
+        Answer(dialog, "Use design fields");
+        var file = Path.Combine(Profile, "probe.frontpanel-profile.json");
+        File.WriteAllText(file, "existing");
+        window.PickProfilePath = (_, name) => Task.FromResult<string?>(Path.Combine(Profile, name!));
+        Answer(dialog, "Export…");
+        var review = dialog.OwnedWindows.Single();
+        Answer(review, "Export selected…");
+        Assert.AreEqual("existing", File.ReadAllText(file));
+        Assert.IsTrue(All<TextBlock>(review).Any(t => t.Text?.Contains("already exists") == true));
+        File.Delete(file);
+        Answer(review, "Export selected…");
+        Until(dialog, () => dialog.OwnedWindows.Count == 0);
+        Assert.AreEqual("--gain", PortableProfile.Decode(File.ReadAllBytes(file)).Rules.Single().Flag);
+        Assert.IsFalse(File.ReadAllText(file).Contains("private"));
+        Answer(dialog, "Cancel");
+        Assert.AreEqual(0, new ToolProfiles(Profile).For("probe").Count);
+    });
+
+    [TestMethod]
     public Task LibraryOpensNonMediaTemplatesByToolName() => InStudio(window =>
     {
         var start = Find<StartScreen>(window, "Start");

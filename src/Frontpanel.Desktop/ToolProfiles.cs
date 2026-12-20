@@ -73,7 +73,10 @@ internal sealed class ToolProfiles
     private static readonly Dictionary<string, ToolRule> Empty = new();
     public IReadOnlyDictionary<string, ToolRule> For(string tool) => profiles.GetValueOrDefault(Key(tool), Empty);
 
-    private static Dictionary<string, ToolRule> Validate(string tool, ToolRule[] rules)
+    public IEnumerable<string> Tools => profiles.Keys.Select(key => key.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+        ? key + ".exe" : key).Order(StringComparer.OrdinalIgnoreCase);
+
+    internal static Dictionary<string, ToolRule> Validate(string tool, ToolRule[] rules)
     {
         if (string.IsNullOrWhiteSpace(tool) || BuiltInKey(tool) ||
             tool.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || tool.Any(char.IsControl) ||

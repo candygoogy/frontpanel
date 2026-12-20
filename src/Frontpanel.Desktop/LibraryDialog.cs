@@ -72,17 +72,23 @@ public sealed partial class MainWindow
         LibraryItems items = new([], []);
         try { items = library.Read(); }
         catch (Exception ex) when (FileError(ex)) { Error(ex); }
+        string? libraryError = problem.IsVisible ? problem.Text : null;
         var recent = Start.ReadRecent();
         var builtIns = StudioLibrary.BuiltIns().ToArray();
         var search = new TextBox { PlaceholderText = "Search the library" };
         AutomationProperties.SetName(search, "Search the library");
         var rows = new StackPanel { Spacing = 4 };
-        bool templates = documents.Count == 0 && items.Pinned.Length == 0 && recent.Length == 0;
+        string profileHome = Path.GetDirectoryName(library.FileName)!;
+        ToolProfiles? profiles = null;
         var projects = new Button { Content = "Projects" };
         var copies = new Button { Content = "Templates" };
-        var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { projects, copies } };
+        var shared = new Button { Content = "Profiles" };
+        var tab = documents.Count == 0 && items.Pinned.Length == 0 && recent.Length == 0 ? copies : projects;
+        var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { projects, copies, shared } };
         var open = ActionButton("Open design…", () => { dialog.Close(); OpenDesign(); });
-        body.Children.Add(FormPreview.WithSide(tabs, open));
+        var import = new Button { Content = "Import profile…" };
+        var tools = new StackPanel { Orientation = Orientation.Horizontal, Children = { open, import } };
+        body.Children.Add(FormPreview.WithSide(tabs, tools));
         body.Children.Add(search);
         body.Children.Add(problem);
         body.Children.Add(new ScrollViewer { Height = 320, Content = rows,
@@ -91,12 +97,40 @@ public sealed partial class MainWindow
         body.Children.Add(FormPreview.WithSide(hint, ActionButton("Close", dialog.Close)));
 
         var cached = new Dictionary<SavedTemplate, Project?>();
-        projects.Click += (_, _) => Switch(false);
-        copies.Click += (_, _) => Switch(true);
-
-        void Switch(bool showTemplates)
+        projects.Click += (_, _) => Switch(projects);
+        copies.Click += (_, _) => Switch(copies);
+        shared.Click += (_, _) => Switch(shared);
+        import.Click += async (_, _) =>
         {
-            templates = showTemplates;
+            problem.IsVisible = false;
+            import.IsEnabled = false;
+            try
+            {
+                if (await PickProfilePath(dialog, null) is not string path) return;
+                var profile = await PortableProfile.ReadAsync(path);
+                if (!dialog.IsVisible || tab != shared) return;
+                var current = new ToolProfiles(profileHome);
+                if (!await ReviewProfile(dialog, profile, current)) return;
+                profiles = current;
+                search.Text = "";
+                Refresh();
+                hint.Text = $"Imported rules for {profile.Tool}.";
+            }
+            catch (Exception ex) when (FileError(ex)) { Error(ex); }
+            finally { import.IsEnabled = true; }
+        };
+
+        void Switch(Button next)
+        {
+            tab = next;
+            problem.Text = libraryError;
+            problem.IsVisible = tab != shared && libraryError != null;
+            if (tab == shared)
+            {
+                profiles = null;
+                try { profiles = new ToolProfiles(profileHome); }
+                catch (Exception ex) when (FileError(ex)) { Error(ex); }
+            }
             search.Text = "";
             Refresh();
         }
@@ -154,7 +188,7 @@ public sealed partial class MainWindow
                 if (await SaveTemplate(dialog, doc.Editor.Design) is { } updated)
                 {
                     items = updated;
-                    Switch(true);
+                    Switch(copies);
                 }
             });
             Button[] actions = doc.FileName == null ? [save] : [save, PinButton(doc.FileName, pinned)];
@@ -185,11 +219,33 @@ public sealed partial class MainWindow
         void Refresh()
         {
             rows.Children.Clear();
-            projects.Classes.Set("primary", !templates);
-            copies.Classes.Set("primary", templates);
-            hint.Text = templates ? "Use a template to start a new, independent design."
+            projects.Classes.Set("primary", tab == projects);
+            copies.Classes.Set("primary", tab == copies);
+            shared.Classes.Set("primary", tab == shared);
+            open.IsVisible = tab != shared;
+            import.IsVisible = tab == shared;
+            if (tab == shared)
+            {
+                hint.Text = "Profiles suggest controls when you import a command.";
+                foreach (string tool in profiles?.Tools ?? [])
+                {
+                    var rules = profiles!.For(tool).Values.ToArray();
+                    if (!Match(tool) && !rules.Any(r => Match(r.Flag) || Match(r.Label))) continue;
+                    string count = rules.Length == 1 ? "1 rule" : $"{rules.Length} rules";
+                    Row(tool, count + "   ·   " + string.Join("  ", rules.Select(r => r.Flag)), "Export…", async () =>
+                    {
+                        if (await ReviewProfile(dialog, new(tool, rules))) hint.Text = $"Exported rules for {tool}.";
+                    });
+                }
+                if (rows.Children.Count == 0 && profiles != null)
+                    rows.Children.Add(Note(string.IsNullOrWhiteSpace(search.Text)
+                        ? "Import a shared profile or create one in the designer under File → Tool profile…"
+                        : "No matching profiles. Try a tool, flag or label."));
+                return;
+            }
+            hint.Text = tab == copies ? "Use a template to start a new, independent design."
                 : "Pinned files stay here when you clear recent designs.";
-            if (templates)
+            if (tab == copies)
             {
                 bool personal = false;
                 foreach (var item in items.Templates)

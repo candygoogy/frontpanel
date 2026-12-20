@@ -46,10 +46,11 @@ public sealed partial class MainWindow
         body.Children.Add(error);
         var summary = Note("");
         summary.VerticalAlignment = VerticalAlignment.Center;
+        var export = new Button { Content = "Export…" };
         var save = ActionButton("Save profile", Save);
         save.Classes.Add("primary");
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
-            Children = { ActionButton("Cancel", dialog.Close), save } };
+            Children = { export, ActionButton("Cancel", dialog.Close), save } };
         body.Children.Add(FormPreview.WithSide(summary, actions));
 
         void Refresh()
@@ -83,6 +84,7 @@ public sealed partial class MainWindow
             learn.IsEnabled = fields.Any(f => !rules.Any(r => r.Flag == f.Flag));
             summary.Text = rules.Count == 1 ? "1 rule" : $"{rules.Count} rules";
             save.Content = rules.Count == 0 && store.For(tool).Count > 0 ? "Delete profile" : "Save profile";
+            export.IsEnabled = rules.Count > 0;
             save.IsEnabled = rules.Count > 0 || store.For(tool).Count > 0;
         }
 
@@ -111,15 +113,16 @@ public sealed partial class MainWindow
                 error.IsVisible = true;
                 return;
             }
-            Start.Profiles = store;
-            Start.CountArguments();
-            foreach (var doc in documents) doc.Editor.Profiles = store;
             dialog.Close();
-            RenderEditor();
+            ApplyProfiles(store);
             ShowHint(rules.Count == 0 ? "Profile deleted. Standard suggestions restored."
                 : $"Profile saved for {tool}. Review suggestions to add matching fields.");
         }
 
+        export.Click += async (_, _) =>
+        {
+            if (await ReviewProfile(dialog, new(tool, rules.ToArray()))) summary.Text = "Profile exported.";
+        };
         learn.Click += (_, _) => Learn();
         add.Click += (_, _) => Edit(null);
         Refresh();

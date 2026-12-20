@@ -14,9 +14,11 @@ public static class ProjectStore
         return ProjectJson.Read(Utf8.GetString(bytes, start, bytes.Length - start));
     }
 
-    public static async Task SaveAsync(string path, Project project, bool overwrite = true)
+    public static async Task SaveAsync(string path, Project project, bool overwrite = true) =>
+        await WriteAsync(path, Utf8.GetBytes(ProjectJson.Write(project)), overwrite);
+
+    internal static async Task WriteAsync(string path, byte[] bytes, bool overwrite)
     {
-        var bytes = Utf8.GetBytes(ProjectJson.Write(project));
         var target = Path.GetFullPath(path);
         var temp = Path.Combine(Path.GetDirectoryName(target)!, $".{Guid.NewGuid():N}.tmp");
         var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true);
