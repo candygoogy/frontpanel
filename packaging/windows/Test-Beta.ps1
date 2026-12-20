@@ -7,14 +7,18 @@ Run with 64-bit Windows PowerShell. Verifies both Studio packages and the sample
 export, then checks startup, bundled runtime and shutdown using a temporary profile.
 -TestInstaller checks fresh installation, payload parity and removal without shortcuts.
 -TestUpgrade adds a second cycle with the older installer and sample design in the kit.
+-TestDesktop exercises native Save, Open and folder selection with Windows PowerShell 5.1.
+With -TestInstaller or -TestUpgrade it also tests the fresh install's Start menu shortcut.
+Use a disposable interactive desktop. Dialogs can update Windows shell history.
 Only use trusted kits on disposable accounts. Checksums detect damaged copies.
 #>
 [CmdletBinding()]
-param([switch]$TestInstaller, [switch]$TestUpgrade)
+param([switch]$TestInstaller, [switch]$TestUpgrade, [switch]$TestDesktop)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if ([Environment]::OSVersion.Platform -ne 'Win32NT' -or ![Environment]::Is64BitProcess) { throw 'Use 64-bit Windows PowerShell.' }
+if ($TestDesktop -and $PSVersionTable.PSEdition -ne 'Desktop') { throw 'Use Windows PowerShell 5.1 for -TestDesktop.' }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 # Some renderers create additional top-level windows before the main one.
@@ -31,8 +35,32 @@ public static class FrontpanelWindow {
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int length);
     [DllImport("user32.dll")] private static extern bool PostMessageW(IntPtr hwnd, uint message, IntPtr w, IntPtr l);
 
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    private static extern IntPtr SendMessageTimeoutW(IntPtr hwnd, uint message, IntPtr w, string value, uint flags, uint ms, out IntPtr result);
+
+    public static bool Choose(uint processId, IntPtr dialog, IntPtr entry, string path) {
+        uint owner;
+        IntPtr result;
+        GetWindowThreadProcessId(dialog, out owner);
+        if (owner != processId) return false;
+        GetWindowThreadProcessId(entry, out owner);
+        // Set the file name, then submit IDOK to this dialog only.
+        return owner == processId && SendMessageTimeoutW(entry, 0x000C, IntPtr.Zero, path, 2, 3000, out result) != IntPtr.Zero
+            && result != IntPtr.Zero && Confirm(processId, dialog);
+    }
+
+    public static bool Confirm(uint processId, IntPtr dialog) {
+        uint owner;
+        GetWindowThreadProcessId(dialog, out owner);
+        return owner == processId && PostMessageW(dialog, 0x0111, new IntPtr(1), IntPtr.Zero);
+    }
+
     public static bool Check(uint processId, string expected, bool close) {
-        bool found = false;
+        return Find(processId, expected, close) != IntPtr.Zero;
+    }
+
+    public static IntPtr Find(uint processId, string expected, bool close) {
+        IntPtr found = IntPtr.Zero;
         EnumWindows(delegate(IntPtr window, IntPtr context) {
             uint owner;
             GetWindowThreadProcessId(window, out owner);
@@ -40,7 +68,7 @@ public static class FrontpanelWindow {
             var text = new StringBuilder(160);
             GetWindowText(window, text, text.Capacity);
             if (text.ToString() != expected) return true;
-            found = !close || PostMessageW(window, 0x0010, IntPtr.Zero, IntPtr.Zero);
+            if (!close || PostMessageW(window, 0x0010, IntPtr.Zero, IntPtr.Zero)) found = window;
             return false;
         }, IntPtr.Zero);
         return found;
@@ -49,12 +77,138 @@ public static class FrontpanelWindow {
 '@
 }
 
-function Test-BundledRuntime([string]$Folder, [string]$Title) {
-    $launch = [Diagnostics.ProcessStartInfo]::new((Join-Path $Folder "$Title.exe"))
+function Wait-StudioWindow([int]$ProcessId, [string]$Title) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        Start-Sleep -Milliseconds 100
+        $handle = [FrontpanelWindow]::Find($ProcessId, $Title, $false)
+        if ($clock.Elapsed.TotalSeconds -gt 20) { throw "Window did not appear: $Title" }
+    } until ($handle -ne [IntPtr]::Zero)
+    [Windows.Automation.AutomationElement]::FromHandle($handle)
+}
+
+function Wait-StudioControl($Window, [string]$Id) {
+    $property = [Windows.Automation.AutomationElement]::AutomationIdProperty
+    if ($Id -eq 'PickerPath') {
+        # The Windows shell exposes different edit IDs for Save, Open and folder selection.
+        $ids = [Windows.Automation.OrCondition]::new(
+            [Windows.Automation.PropertyCondition]::new($property, '1001'),
+            [Windows.Automation.PropertyCondition]::new($property, '1148'),
+            [Windows.Automation.PropertyCondition]::new($property, '1152'))
+        $edit = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ClassNameProperty, 'Edit')
+        $condition = [Windows.Automation.AndCondition]::new($ids, $edit)
+    } else {
+        $condition = [Windows.Automation.PropertyCondition]::new($property, $Id)
+    }
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        Start-Sleep -Milliseconds 100
+        $control = $Window.FindFirst('Descendants', $condition)
+        if ($clock.Elapsed.TotalSeconds -gt 15) { throw "Missing or disabled control: $Id" }
+    } until ($control -and $control.Current.IsEnabled -and !$control.Current.IsOffscreen)
+    $control
+}
+
+function Invoke-StudioButton($Window, [string]$Id) {
+    $control = Wait-StudioControl $Window $Id
+    $control.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+
+function Invoke-PickerSelection([int]$ProcessId, [string]$Title, [string]$Path) {
+    $dialog = Wait-StudioWindow $ProcessId $Title
+    $entry = Wait-StudioControl $dialog 'PickerPath'
+    if (![FrontpanelWindow]::Choose($ProcessId, $dialog.Current.NativeWindowHandle, $entry.Current.NativeWindowHandle, $Path)) {
+        throw "Cannot choose a path in $Title."
+    }
+    # A folder path may navigate first. Confirm only after the address bar shows our directory.
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $confirmed = $false
+    while ([FrontpanelWindow]::Find($ProcessId, $Title, $false) -ne [IntPtr]::Zero) {
+        if ($clock.Elapsed.TotalSeconds -gt 15) { throw "Dialog did not close: $Title" }
+        if ($Title -eq 'Choose parent folder' -and !$confirmed) {
+            $bars = $dialog.FindAll('Descendants', [Windows.Automation.PropertyCondition]::new(
+                [Windows.Automation.AutomationElement]::ClassNameProperty, 'ToolbarWindow32'))
+            foreach ($bar in $bars) {
+                if ($bar.Current.Name.EndsWith($Path, [StringComparison]::OrdinalIgnoreCase)) {
+                    $confirmed = [FrontpanelWindow]::Confirm($ProcessId, $dialog.Current.NativeWindowHandle)
+                    break
+                }
+            }
+        }
+        Start-Sleep -Milliseconds 100
+    }
+}
+
+function Test-StudioDesktop([string]$Launcher, [string]$WorkFolder) {
+    Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+    $name = "Video $([char]0xe9).frontpanel.json"
+    $design = Join-Path $WorkFolder $name
+    $separator = [char]0xb7
+    foreach ($action in 'Save','Open') {
+        $app = [Diagnostics.Process]::Start($Launcher)
+        try {
+            $main = Wait-StudioWindow $app.Id 'Frontpanel Studio'
+            if ($action -eq 'Save') {
+                Invoke-StudioButton $main 'TryExample'
+                Invoke-StudioButton $main 'SaveButton'
+                Invoke-PickerSelection -ProcessId $app.Id -Title 'Save portable design' -Path $design
+            } else {
+                Invoke-StudioButton $main 'OpenDesign'
+                Invoke-PickerSelection -ProcessId $app.Id -Title 'Open design' -Path $design
+            }
+            $main = Wait-StudioWindow $app.Id "$name $separator Frontpanel Studio"
+            if ((Get-Content -Raw -LiteralPath $design -Encoding UTF8 | ConvertFrom-Json).tool -ne 'ffmpeg') { throw 'Incorrect design.' }
+            Write-Output "PASS  $action through the native file picker."
+            if ($action -eq 'Open') {
+                Invoke-StudioButton $main 'ExportButton'
+                $export = Wait-StudioWindow $app.Id 'Export desktop app'
+                Invoke-StudioButton $export 'SourceMode'
+                $export = Wait-StudioWindow $app.Id 'Export source project'
+                Invoke-StudioButton $export 'Browse'
+                Invoke-PickerSelection -ProcessId $app.Id -Title 'Choose parent folder' -Path $WorkFolder
+                $destination = Wait-StudioControl $export 'Destination'
+                if ($destination.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value -ne $WorkFolder) {
+                    throw 'Unexpected source destination.'
+                }
+                Invoke-StudioButton $export 'Publish'
+                $clock = [Diagnostics.Stopwatch]::StartNew()
+                do {
+                    $status = (Wait-StudioControl $export 'Status').Current.Name
+                    if ($clock.Elapsed.TotalSeconds -gt 20) { throw "Source export failed: $status" }
+                } until ($status -like 'Exported AppSource.*')
+                Invoke-StudioButton $export 'Cancel'
+                $null = Wait-StudioControl $main 'ExportButton'
+                foreach ($file in 'App\App.csproj','Tests\Tests.csproj','README.md') {
+                    if (!(Test-Path -LiteralPath (Join-Path $WorkFolder "AppSource\$file"))) { throw "Missing source file $file." }
+                }
+                Write-Output 'PASS  Selected a parent folder and exported source.'
+            }
+            if (![FrontpanelWindow]::Check($app.Id, "$name $separator Frontpanel Studio", $true) -or
+                !$app.WaitForExit(15000) -or $app.ExitCode -ne 0) {
+                throw 'Studio did not close normally.'
+            }
+        } finally {
+            if (!$app.HasExited) { $app.Kill(); $app.WaitForExit() }
+            $app.Dispose()
+        }
+    }
+}
+
+function Test-BundledRuntime([string]$Folder, [string]$Title, [string]$Shortcut) {
+    $exe = Join-Path $Folder "$Title.exe"
+    $launch = [Diagnostics.ProcessStartInfo]::new($exe)
     $launch.WorkingDirectory = $Folder
     $launch.UseShellExecute = $false
+    if ($Shortcut) {
+        if (!(Test-Path -LiteralPath $Shortcut -PathType Leaf)) { throw 'Missing Start menu shortcut.' }
+        $link = (New-Object -ComObject WScript.Shell).CreateShortcut($Shortcut)
+        if ($link.TargetPath -ne $exe -or $link.WorkingDirectory -ne $Folder -or $link.Arguments) { throw 'Unexpected Start menu shortcut.' }
+        $launch.FileName = $Shortcut
+        $launch.UseShellExecute = $true
+    }
     $launch.CreateNoWindow = $true
     $app = [Diagnostics.Process]::Start($launch)
+    if (!$app) { throw "Expected a new process for $exe." }
     try {
         $clock = [Diagnostics.Stopwatch]::StartNew()
         do {
@@ -62,11 +216,13 @@ function Test-BundledRuntime([string]$Folder, [string]$Title) {
             $app.Refresh()
             if ($app.HasExited -or $clock.Elapsed.TotalSeconds -gt 30) { throw "$Title did not open." }
         } until ([FrontpanelWindow]::Check($app.Id, $Title, $false))
+        if ($app.MainModule.FileName -ne $exe) { throw "Unexpected executable for $Title." }
         $runtime = $app.Modules | Where-Object ModuleName -EQ 'coreclr.dll'
         if ($runtime.FileName -ne (Join-Path $Folder 'coreclr.dll')) { throw "$Title loaded an external runtime." }
         if (![FrontpanelWindow]::Check($app.Id, $Title, $true) -or !$app.WaitForExit(15000) -or $app.ExitCode -ne 0) {
             throw "$Title did not close normally."
         }
+        if ($Shortcut) { Write-Output 'PASS  Launched installed Studio from its Start menu shortcut.' }
         Write-Output "PASS  $Title opened, used its bundled runtime and closed."
     }
     finally {
@@ -124,11 +280,18 @@ function Test-OccupiedFolder([string]$Setup, [string]$Folder, [string]$Portable)
 
 function Test-Installation([string]$Setup, [string]$Folder, [string]$Portable, [string]$PreviousSetup) {
     if (Test-Path -LiteralPath $registration) { throw 'Studio is already installed. Use a fresh test account.' }
-    $options = '/SP- /NOICONS /NOCLOSEAPPLICATIONS /DIR="' + $Folder + '"'
+    $options = '/SP- /NOCLOSEAPPLICATIONS /DIR="' + $Folder + '"'
+    $shortcut = $null
+    if ($TestDesktop -and !$PreviousSetup) {
+        $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Frontpanel Studio.lnk'
+        if (Test-Path -LiteralPath $shortcut) { throw 'Existing shortcut. Use a fresh test account.' }
+    } else {
+        $options += ' /NOICONS'
+    }
     $first = if ($PreviousSetup) { $PreviousSetup } else { $Setup }
     Invoke-TestSetup $first $options
-    Assert-Installation $Folder $first
     try {
+        Assert-Installation $Folder $first
         if ($PreviousSetup) {
             $design = Join-Path $Folder 'video-compressor.frontpanel.json'
             Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'video-compressor.frontpanel.json') -Destination $design
@@ -144,7 +307,7 @@ function Test-Installation([string]$Setup, [string]$Folder, [string]$Portable, [
             Write-Output 'PASS  In-place upgrade and downgrade refusal.'
         }
         Test-InstalledPayload $Folder $Portable
-        Test-BundledRuntime $Folder 'Frontpanel Studio'
+        Test-BundledRuntime $Folder 'Frontpanel Studio' -Shortcut $shortcut
     }
     finally {
         if ((Get-ItemProperty -LiteralPath $registration).InstallLocation.TrimEnd('\') -ne $Folder) {
@@ -153,6 +316,7 @@ function Test-Installation([string]$Setup, [string]$Folder, [string]$Portable, [
         Invoke-TestSetup (Join-Path $Folder 'unins000.exe') ''
     }
     if (Test-Path -LiteralPath $registration) { throw 'Studio registration remains after uninstall.' }
+    if ($shortcut -and (Test-Path -LiteralPath $shortcut)) { throw 'Start menu shortcut remains after uninstall.' }
     foreach ($file in Get-ChildItem -LiteralPath $Portable -File -Recurse -Force) {
         $path = Join-Path $Folder $file.FullName.Substring($Portable.Length + 1)
         if (Test-Path -LiteralPath $path) { throw "Installed file remains after uninstall: $path" }
@@ -207,6 +371,7 @@ try {
     [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $PSScriptRoot 'Video Compressor.zip'), $example)
     Test-BundledRuntime $portable 'Frontpanel Studio'
     Test-BundledRuntime $example 'Video Compressor'
+    if ($TestDesktop) { Test-StudioDesktop -Launcher (Join-Path $portable 'Frontpanel Studio.exe') -WorkFolder $work }
     if ($TestInstaller -or $TestUpgrade) {
         if (Test-Path -LiteralPath $registration) { throw 'Studio is already installed. Use a fresh test account.' }
         $installer = Join-Path $PSScriptRoot $setup
