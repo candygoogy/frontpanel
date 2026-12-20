@@ -182,24 +182,26 @@ public static class ProjectEmitter
                 int n = i + 1;
                 string control = project.Fields[i].Kind switch
                 {
-                    "choice" => $"<ComboBox x:Name=\"Input{n}\"/>",
+                    "choice" => $"<Grid x:Name=\"Choices{n}\"><ComboBox x:Name=\"Input{n}\"/></Grid>",
                     "checkbox" => $"<CheckBox x:Name=\"Input{n}\"/>",
                     "integer" => $$"""
-                        <Grid ColumnDefinitions="*,72" ColumnSpacing="14">
-                          <StackPanel>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                          <StackPanel x:Name="Scale{{n}}">
                             <Slider x:Name="Input{{n}}" IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" Foreground="{DynamicResource AccentInk}"/>
                             <Grid>
                               <TextBlock Text="{{Number(project.Fields[i].Min)}}" Classes="note"/>
                               <TextBlock Text="{{Number(project.Fields[i].Max)}}" Classes="note" HorizontalAlignment="Right"/>
                             </Grid>
                           </StackPanel>
-                          <TextBox Grid.Column="1" x:Name="Number{{n}}" Foreground="{DynamicResource AccentInk}" Margin="0,6,0,0" TextAlignment="Center" VerticalAlignment="Top"/>
+                          <StackPanel Grid.Column="1" x:Name="Stepper{{n}}" Orientation="Horizontal" VerticalAlignment="Top">
+                            <TextBox x:Name="Number{{n}}" Foreground="{DynamicResource AccentInk}"/>
+                          </StackPanel>
                         </Grid>
                         """,
                     "openFile" or "saveFile" => $$"""
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <Grid ColumnDefinitions="*,Auto">
                           <TextBox x:Name="Input{{n}}"/>
-                          <Button Grid.Column="1" x:Name="Browse{{n}}" Content="Browse"/>
+                          <Button Grid.Column="1" x:Name="Browse{{n}}"/>
                         </Grid>
                         """,
                     _ => $"<TextBox x:Name=\"Input{n}\"/>"
@@ -232,7 +234,7 @@ public static class ProjectEmitter
                     Input{{n}}.Maximum = model.Design.Fields[{{i}}].Max!.Value;
                     Input{{n}}.Value = model.Field{{n}};
                     Number{{n}}.Text = model.Field{{n}}.ToString();
-                    AutomationProperties.SetName(Number{{n}}, Label{{n}}.Text + " value");
+                    FormControls.ConnectSlider(Input{{n}}, Number{{n}}, Scale{{n}}, Stepper{{n}}, Label{{n}}.Text!);
                     Input{{n}}.ValueChanged += (_, _) =>
                     {
                         model.Field{{n}} = (int)Math.Round(Input{{n}}.Value);
@@ -250,6 +252,7 @@ public static class ProjectEmitter
                 "choice" => $$"""
                     Input{{n}}.ItemsSource = model.Design.Fields[{{i}}].Options;
                     Input{{n}}.SelectedItem = model.Field{{n}};
+                    FormControls.ConnectChoice(Choices{{n}}, Input{{n}}, model.Design.Fields[{{i}}].Options!, Label{{n}}.Text!);
                     Input{{n}}.SelectionChanged += (_, _) =>
                     {
                         if (Input{{n}}.SelectedItem is string option) model.Field{{n}} = option;

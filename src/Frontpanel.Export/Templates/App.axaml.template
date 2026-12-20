@@ -52,5 +52,6 @@
       <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
       <Setter Property="Background" Value="{DynamicResource AccentInk}"/>
     </Style>
+    <StyleInclude Source="FormControls.axaml"/>
   </Application.Styles>
 </Application>

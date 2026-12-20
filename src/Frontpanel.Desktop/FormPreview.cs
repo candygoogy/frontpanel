@@ -180,7 +180,10 @@ internal sealed class FormPreview : StackPanel
             {
                 if (list.SelectedItem is string option) Change(id, option);
             };
-            return inputs[id] = list;
+            inputs[id] = list;
+            var host = new Grid { Children = { list } };
+            FormControls.ConnectChoice(host, list, field.Options!, field.Label, target => inputs[id] = target);
+            return host;
         }
         if (field.Kind == "checkbox")
         {
@@ -221,7 +224,6 @@ internal sealed class FormPreview : StackPanel
         }
         if (field.Kind == "openFile")
         {
-            text.PlaceholderText = "Drop a file or browse";
             DragDrop.SetAllowDrop(text, true);
             text.AddHandler(DragDrop.DragOverEvent, (_, e) =>
             {
@@ -237,8 +239,8 @@ internal sealed class FormPreview : StackPanel
                 else Error?.Invoke("Drop one local file.");
             }, RoutingStrategies.Bubble, handledEventsToo: true);
         }
-        else text.PlaceholderText = "Choose a new file";
-        var browse = new Button { Content = "Browse", Margin = new Thickness(10, 0, 0, 0) };
+        var browse = new Button();
+        FormControls.ConnectPath(text, browse, field.Label, field.Kind == "saveFile");
         browse.Click += async (_, _) =>
         {
             try
@@ -269,11 +271,9 @@ internal sealed class FormPreview : StackPanel
             TickFrequency = 1, IsSnapToTickEnabled = true, SmallChange = 1, Foreground = accent,
             Value = int.Parse(session.Value(id), CultureInfo.InvariantCulture)
         };
+        slider.Resources["AccentInk"] = accent;
         inputs.Add(id, slider);
-        var number = new TextBox { Width = 72, Margin = new Thickness(16, 6, 0, 0), Text = session.Value(id),
-            VerticalAlignment = VerticalAlignment.Top,
-            TextAlignment = TextAlignment.Center, Foreground = accent };
-        AutomationProperties.SetName(number, field.Label + " value");
+        var number = new TextBox { Text = session.Value(id), Foreground = accent };
         object? drag = null;
         object typing = new();
         bool syncing = false;
@@ -313,7 +313,10 @@ internal sealed class FormPreview : StackPanel
         scale.Children.Add(slider);
         scale.Children.Add(WithSide(new TextBlock { Text = field.Min.ToString(), Classes = { "note" } },
             new TextBlock { Text = field.Max.ToString(), Classes = { "note" } }));
-        return WithSide(scale, number);
+        var stepper = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Top, Children = { number } };
+        FormControls.ConnectSlider(slider, number, scale, stepper, field.Label);
+        return WithSide(scale, stepper);
     }
 
     internal static Grid WithSide(Control main, Control side)

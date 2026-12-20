@@ -1,0 +1,94 @@
+<Styles xmlns="https://github.com/avaloniaui">
+  <Style Selector="Border.segments">
+    <Setter Property="Height" Value="36"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="Padding" Value="3"/>
+    <Setter Property="CornerRadius" Value="6"/>
+    <Setter Property="Background" Value="{DynamicResource InputFill}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource InputLine}"/>
+  </Style>
+  <Style Selector="RadioButton.segment">
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="MinWidth" Value="0"/>
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="VerticalAlignment" Value="Stretch"/>
+    <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="FontWeight" Value="Medium"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="1" CornerRadius="4">
+          <ContentPresenter Content="{TemplateBinding Content}" HorizontalContentAlignment="Center"
+                            VerticalContentAlignment="Center"/>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="RadioButton.segment:pointerover">
+    <Setter Property="Background" Value="{DynamicResource ButtonFill}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+  </Style>
+  <Style Selector="RadioButton.segment:checked">
+    <Setter Property="Background" Value="{DynamicResource SegmentFill}"/>
+    <Setter Property="Foreground" Value="{DynamicResource AccentInk}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource SegmentLine}"/>
+  </Style>
+  <Style Selector="RadioButton.segment:focus-visible">
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentInk}"/>
+  </Style>
+  <Style Selector="Slider.precision">
+    <Setter Property="Height" Value="48"/>
+    <Setter Property="Margin" Value="0,-6"/>
+  </Style>
+  <Style Selector="Slider.precision /template/ Thumb">
+    <Setter Property="Width" Value="10"/>
+    <Setter Property="Height" Value="20"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border CornerRadius="3" Background="{DynamicResource AccentInk}"/>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.step, Button.browseFile">
+    <Setter Property="Height" Value="36"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="Button.step">
+    <Setter Property="Width" Value="32"/>
+    <Setter Property="FontSize" Value="16"/>
+    <Setter Property="Background" Value="{DynamicResource InputFill}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+  </Style>
+  <Style Selector="Button.decrease">
+    <Setter Property="CornerRadius" Value="6,0,0,6"/>
+  </Style>
+  <Style Selector="Button.increase, Button.browseFile">
+    <Setter Property="CornerRadius" Value="0,6,6,0"/>
+  </Style>
+  <Style Selector="TextBox.stepValue">
+    <Setter Property="MinWidth" Value="50"/>
+    <Setter Property="Padding" Value="1,4"/>
+    <Setter Property="CornerRadius" Value="0"/>
+    <Setter Property="BorderThickness" Value="0,1"/>
+    <Setter Property="FontFamily" Value="Consolas"/>
+    <Setter Property="TextAlignment" Value="Center"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="TextBox.filePath">
+    <Setter Property="CornerRadius" Value="6,0,0,6"/>
+  </Style>
+  <Style Selector="Button.browseFile">
+    <Setter Property="Width" Value="40"/>
+    <Setter Property="BorderThickness" Value="0,1,1,1"/>
+  </Style>
+  <Style Selector="Path.fileIcon">
+    <Setter Property="Stroke" Value="{DynamicResource Muted}"/>
+  </Style>
+  <Style Selector="TextBox.filePath Path.fileIcon">
+    <Setter Property="Margin" Value="10,0,0,0"/>
+  </Style>
+</Styles>

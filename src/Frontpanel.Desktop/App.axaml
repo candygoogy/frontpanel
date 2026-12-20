@@ -201,5 +201,6 @@
       <Setter Property="Background" Value="#9df2d7"/>
       <Setter Property="Foreground" Value="#08241b"/>
     </Style>
+    <StyleInclude Source="FormControls.axaml"/>
   </Application.Styles>
 </Application>

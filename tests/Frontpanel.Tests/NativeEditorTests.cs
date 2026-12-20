@@ -480,12 +480,90 @@ public sealed class NativeEditorTests
     });
 
     [TestMethod]
+    public Task StepperStaysInSyncWithTypingBoundsAndUndo() => InStudio(window =>
+    {
+        Button Step(string direction) => Box(window, "quality").GetVisualDescendants().OfType<Button>()
+            .Single(b => b.Classes.Contains(direction));
+        Click(window, Step("increase"));
+        Assert.AreEqual("24", Token(window, 5).Content);
+        Click(window, Find<Button>(window, "UndoButton"));
+        Assert.AreEqual("23", Token(window, 5).Content);
+        var number = Box(window, "quality").GetVisualDescendants().OfType<TextBox>().Single();
+        number.Focus();
+        number.Text = "51";
+        Layout(window);
+        Assert.IsFalse(Step("increase").IsEnabled);
+        Click(window, Step("decrease"));
+        Assert.AreEqual("50", number.Text);
+        number.Text = "0";
+        Layout(window);
+        Assert.IsFalse(Step("decrease").IsEnabled);
+        Assert.AreEqual(0d, All<Slider>(window).Single().Value);
+    });
+
+    [TestMethod]
+    public Task ShortChoicesAndAttachedFileButtonsWorkInBothWidths() => InStudio(window =>
+    {
+        foreach (var size in new[] { "Wide", "Compact" })
+        {
+            Click(window, Find<Button>(window, size));
+            var codec = Box(window, "codec");
+            var options = codec.GetVisualDescendants().OfType<RadioButton>().ToArray();
+            Assert.AreEqual(2, options.Length);
+            Assert.IsFalse(codec.GetVisualDescendants().OfType<ComboBox>().Single().IsVisible);
+            Click(window, options[1]);
+            Assert.AreEqual("libx265", Token(window, 3).Content);
+            Press(window, PhysicalKey.ArrowLeft);
+            Assert.AreEqual("libx264", Token(window, 3).Content);
+            foreach (var id in new[] { "input", "output" })
+            {
+                var controls = Box(window, id).GetVisualDescendants();
+                var text = controls.OfType<TextBox>().Single();
+                var browse = controls.OfType<Button>().Single(b => b.Classes.Contains("browseFile"));
+                Assert.IsNotNull(ToolTip.GetTip(browse));
+                Assert.IsTrue(Math.Abs(text.Bounds.Right - browse.Bounds.Left) < 1);
+            }
+        }
+    });
+
+    [TestMethod]
+    public Task ChoiceMenuAdaptsToOptionCountTextAndAvailableWidth() => InStudio(window =>
+    {
+        Click(window, Token(window, 7));
+        var options = Find<StackPanel>(window, "Settings").GetVisualDescendants().OfType<TextBox>()
+            .Single(b => b.AcceptsReturn);
+        bool ShowsMenu()
+        {
+            Layout(window);
+            var menu = Box(window, "speed").GetVisualDescendants().OfType<ComboBox>().Single();
+            Assert.AreEqual("medium", menu.SelectedItem);
+            return menu.IsVisible;
+        }
+
+        options.Focus();
+        options.Text = "fast\nmedium\nslow\nslower";
+        Assert.IsTrue(ShowsMenu());
+        options.Text = "medium\nvery slow with extra compression";
+        Assert.IsTrue(ShowsMenu());
+        options.Text = "fast\nmedium\nslow";
+        Assert.IsFalse(ShowsMenu());
+        options.Text = "medium\nWWWWWWWWWWWWWWW";
+        var frame = Find<Border>(window, "Frame");
+        frame.MaxWidth = 602;
+        Assert.IsTrue(ShowsMenu());
+        frame.MaxWidth = 601;
+        Assert.IsFalse(ShowsMenu());
+        frame.MaxWidth = 602;
+        Assert.IsTrue(ShowsMenu());
+    });
+
+    [TestMethod]
     public Task DragKeyboardAndBreakpointRetainOrder() => InStudio(window =>
     {
         string[] Arguments() => Tokens(window)
             .Select(b => (string)b.Content!).ToArray();
         var expected = Arguments();
-        var speed = Box(window, "speed").GetVisualDescendants().OfType<ComboBox>().Single();
+        var speed = Box(window, "speed").GetVisualDescendants().OfType<RadioButton>().Single(b => b.IsChecked == true);
         speed.Focus();
         Press(window, PhysicalKey.ArrowLeft, RawInputModifiers.Alt);
         Assert.IsTrue(Center(Box(window, "speed"), window).Y > Center(Box(window, "codec"), window).Y);

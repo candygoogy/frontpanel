@@ -66,6 +66,7 @@ __WIRE__
 
     private void ConnectFile(TextBox text, Button browse, string label, bool output)
     {
+        FormControls.ConnectPath(text, browse, label, output);
         void Choose(string path)
         {
             if (output && Path.Exists(path))

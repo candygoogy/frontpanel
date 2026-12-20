@@ -14,7 +14,7 @@ public sealed partial class MainWindow : Window
 {
     private static readonly string[] Colors = ["#3855e5", "#8140cd", "#ce376a", "#b85211", "#05836f"];
     private static readonly string[] Kinds = ["text", "openFile", "saveFile", "integer", "choice", "checkbox"];
-    private static readonly string[] Labels = ["Text", "Open file", "Save file", "Integer slider", "Dropdown", "Checkbox switch"];
+    private static readonly string[] Labels = ["Text", "Open file", "Save file", "Integer slider", "Choice", "Checkbox switch"];
     private readonly EditorSession editor = new();
     private FormPreview form = null!;
     private int selected = -1;
