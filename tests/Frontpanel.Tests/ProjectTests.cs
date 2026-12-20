@@ -118,6 +118,27 @@ public sealed class ProjectTests
     }
 
     [TestMethod]
+    public void FieldIdsStayCaseSensitiveRegardlessOfCallerComparer()
+    {
+        var video = ProjectJson.Read(VideoJson.Replace("\"output\"", "\"Input\""));
+        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["input"] = "input.mp4"
+        };
+        var error = Assert.ThrowsExactly<ProjectValidationException>(() => ArgumentBuilder.Build(video, values));
+        Assert.AreEqual("Input", error.Location);
+
+        var distinct = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["input"] = "input.mp4",
+            ["Input"] = "result.mp4"
+        };
+        var args = ArgumentBuilder.Build(video, distinct).Arguments;
+        Assert.AreEqual("input.mp4", args[1]);
+        Assert.AreEqual("result.mp4", args[^1]);
+    }
+
+    [TestMethod]
     public void ValidatesEveryRunValue()
     {
         var video = ProjectJson.Read(VideoJson);
