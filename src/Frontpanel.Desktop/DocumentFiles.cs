@@ -39,17 +39,24 @@ public sealed partial class MainWindow
     private StudioDocument? FindOpen(string path) =>
         documents.Find(d => string.Equals(d.FileName, path, StringComparison.OrdinalIgnoreCase));
 
-    private async void OpenDesign(string? recent = null)
+    internal Func<Task<string?>> PickOpenPath { get; set; } = null!;
+
+    private async Task<string?> PickOpenPathAsync()
+    {
+        using var file = (await StorageProvider.OpenFilePickerAsync(new()
+        {
+            Title = "Open design", FileTypeFilter = [DesignType]
+        })).FirstOrDefault();
+        return file?.TryGetLocalPath();
+    }
+
+    private async void OpenDesign(string? recent = null, string? replaceRecent = null)
     {
         if (busy || !Toolbar.IsEnabled) return;
         SetBusy(true);
         try
         {
-            using var file = recent != null ? null : (await StorageProvider.OpenFilePickerAsync(new()
-            {
-                Title = "Open design", FileTypeFilter = [DesignType]
-            })).FirstOrDefault();
-            if ((recent ?? file?.TryGetLocalPath()) is not string path) return;
+            if ((recent ?? await PickOpenPath()) is not string path) return;
             path = DesignPath(path);
             if (FindOpen(path) is { } existing) ActivateDocument(existing);
             else
@@ -58,13 +65,19 @@ public sealed partial class MainWindow
                 session.Open(await ProjectStore.OpenAsync(path));
                 AddDocument(session, path);
             }
-            Start.Remember(path);
+            Start.Remember(path, replaceRecent);
         }
         catch (Exception ex) when (FileError(ex))
         {
             lastProblem = Problem.Open;
-            Report(ex is FileNotFoundException or DirectoryNotFoundException
-                ? "Design not found. Use Open design to locate the file."
+            bool missing = ex is FileNotFoundException or DirectoryNotFoundException;
+            if (active == null && (replaceRecent ?? recent) is string previous &&
+                (missing || replaceRecent != null) && Start.ReadRecent().Contains(previous, StringComparer.OrdinalIgnoreCase))
+            {
+                Start.ShowError(missing ? $"Couldn’t find {Path.GetFileName(previous)}."
+                    : "Couldn’t open that file. Choose a valid Frontpanel design.", previous);
+            }
+            else Report(missing ? "Design not found. Use Open design to locate the file."
                 : "Could not open this design. Choose a valid Frontpanel JSON file. " + ex.Message);
         }
         finally { SetBusy(false); }

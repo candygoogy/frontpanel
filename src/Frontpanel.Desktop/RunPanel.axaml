@@ -46,7 +46,10 @@
     <Style Selector="TextBlock.success">
       <Setter Property="Foreground" Value="{DynamicResource AccentInk}"/>
     </Style>
-    <Style Selector="TextBlock.failure">
+    <Style Selector="SelectableTextBlock#Resolved">
+      <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+    </Style>
+    <Style Selector="TextBlock.failure, SelectableTextBlock#Resolved.failure">
       <Setter Property="Foreground" Value="{DynamicResource DangerInk}"/>
     </Style>
   </UserControl.Styles>
@@ -57,7 +60,7 @@
         <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource PanelLine}" BorderThickness="0,0,0,1" Padding="18,5,12,5">
           <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="10">
             <Path Data="M2 4L7 9L2 14 M9 14H16"/>
-            <TextBlock Grid.Column="1" Text="Output" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" x:Name="LogHeading" Text="Output" FontWeight="SemiBold" VerticalAlignment="Center"/>
             <TextBlock Grid.Column="2" x:Name="Outcome" FontSize="13" Text="No runs yet" VerticalAlignment="Center"
                        TextTrimming="CharacterEllipsis" Margin="6,0,0,0"/>
             <TextBlock Grid.Column="3" x:Name="Elapsed" FontFamily="Consolas" FontSize="13" VerticalAlignment="Center"
@@ -94,9 +97,13 @@
             <TextBlock x:Name="ToolAction" Text="Choose tool" VerticalAlignment="Center"/>
           </StackPanel>
         </Button>
-        <ScrollViewer Grid.Column="1" x:Name="CommandScroll" VerticalAlignment="Center" HorizontalScrollBarVisibility="Disabled">
-          <SelectableTextBlock x:Name="Resolved" FontSize="13" LineHeight="17" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
-        </ScrollViewer>
+        <Grid Grid.Column="1" x:Name="CommandArea" ColumnDefinitions="*,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+          <ScrollViewer x:Name="CommandScroll" VerticalAlignment="Center" HorizontalScrollBarVisibility="Disabled">
+            <SelectableTextBlock x:Name="Resolved" FontSize="13" LineHeight="17" TextWrapping="Wrap"/>
+          </ScrollViewer>
+          <Button Grid.Column="1" x:Name="FileAction" Classes="flat" IsVisible="False"
+                  MinHeight="26" Padding="6,2" Foreground="{DynamicResource AccentInk}" MaxWidth="190"/>
+        </Grid>
         <Button Grid.Column="2" x:Name="QueueButton" Classes="flat" Content="Queue" ToolTip.Tip="Queue jobs or process multiple files" AutomationProperties.Name="Job queue"/>
         <Button Grid.Column="3" x:Name="ToggleOutput" Classes="flat" Width="94">
           <StackPanel Orientation="Horizontal" Spacing="6">

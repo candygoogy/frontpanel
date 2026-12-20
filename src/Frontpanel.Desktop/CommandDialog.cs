@@ -105,6 +105,7 @@ public sealed partial class MainWindow
             }
             catch (FormatException error)
             {
+                if (error is CommandSyntaxException syntax) StartScreen.SelectProblem(text, syntax.Offset);
                 message.Text = error.Message;
                 message.Foreground = Brush.Parse("#ff9e99");
                 return;
@@ -117,6 +118,7 @@ public sealed partial class MainWindow
             }
             message.Foreground = Brush.Parse("#ff9e99");
             message.Text = target.DraftError;
+            if (target.DraftErrorOffset is int offset) StartScreen.SelectProblem(text, offset);
             if (target.Pending is not { } pending || destinations.Count > 0) return;
             confirm.Content = "Apply mapping";
             var options = pending.Arguments.Select((arg, i) => $"#{i + 1}   {arg}").Prepend("Remove binding").ToArray();

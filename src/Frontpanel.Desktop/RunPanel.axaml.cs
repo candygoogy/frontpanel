@@ -27,6 +27,12 @@ public sealed partial class RunPanel : UserControl
     private const int DisplayLimit = 16_384;
     public event Action<bool>? RunningChanged;
     public event Action<string>? InvalidFile;
+    public event Action<string, string>? OutputSelected;
+    private sealed record FileProblem(Field Field, string Value, string Message);
+    private FileProblem? issue;
+    private string? suggestion;
+    private CancellationTokenSource? search;
+    private (Command? Preview, string Message)? blocked;
     public bool IsRunning => runs.IsRunning || queue.Running;
     public string? Executable => runs.Executable;
     private bool standalone;
@@ -36,13 +42,19 @@ public sealed partial class RunPanel : UserControl
         InitializeComponent();
         SizeChanged += (_, e) =>
         {
-            bool compact = e.NewSize.Width < 620;
-            Grid.SetRow(CommandScroll, compact ? 1 : 0);
-            Grid.SetColumn(CommandScroll, compact ? 0 : 1);
-            Grid.SetColumnSpan(CommandScroll, compact ? 5 : 1);
-            CommandScroll.Margin = compact ? new Thickness(0, 7, 0, 0) : default;
+            bool compact = e.NewSize.Width < 720;
+            Grid.SetRow(CommandArea, compact ? 1 : 0);
+            Grid.SetColumn(CommandArea, compact ? 0 : 1);
+            Grid.SetColumnSpan(CommandArea, compact ? 5 : 1);
+            CommandArea.Margin = compact ? new Thickness(0, 7, 0, 0) : default;
             CommandScroll.MaxHeight = Resolved.LineHeight * (compact ? 2 : 3);
             Drawer.Height = compact ? 132 : 174;
+        };
+        FileAction.Click += (_, _) =>
+        {
+            if (IsRunning || FileAction.Tag is not string id) return;
+            if (issue != null && suggestion != null) SuggestOutput(issue, suggestion);
+            else InvalidFile?.Invoke(id);
         };
         ChooseTool.Click += (_, _) => SelectTool();
         QueueButton.Click += async (_, _) =>
@@ -80,30 +92,93 @@ public sealed partial class RunPanel : UserControl
         tools = selection;
         runs = new RunSession(session, selection);
         queue = new JobQueue(editor, runs);
-        editor.ToolChanged += _ => ResetOutput();
+        editor.ToolChanged += _ => { ClearIssue(); ResetOutput(); };
     }
 
     public void Refresh()
     {
         var path = runs.Executable;
-        ToolAction.Text = path != null ? "Change tool" : standalone ? "Locate tool" : "Choose tool";
-        ChooseTool.Classes.Set("primary", standalone && path == null);
+        bool missing = tools.Unavailable(editor.Tool);
+        ToolAction.Text = path != null ? "Change tool" : standalone || missing ? "Locate tool" : "Choose tool";
+        ChooseTool.Classes.Set("primary", path == null && (standalone || missing));
         AutomationProperties.SetName(ChooseTool, ToolAction.Text);
+        ToolTip.SetTip(ChooseTool, path ?? "Choose a trusted executable to remember on this PC");
+        if (issue != null && (!editor.Design.Fields.Contains(issue.Field) || editor.Value(issue.Field.Id) != issue.Value))
+            ClearIssue();
+        if (blocked is { } failure && !ReferenceEquals(failure.Preview, editor.Preview)) blocked = null;
+        var empty = editor.Preview == null ? editor.Design.Fields.FirstOrDefault(f =>
+            (f.Kind is "openFile" or "saveFile") && string.IsNullOrWhiteSpace(editor.Value(f.Id))) : null;
+        var field = issue?.Field ?? empty;
         string? command = path != null && editor.Preview is { } preview
             ? CommandLine.Format(new(path, preview.Arguments)) : null;
-        Resolved.FontFamily = path == null || standalone ? FontFamily : Mono;
-        if (standalone)
+        int count = editor.Preview?.Arguments.Length ?? 0;
+        var guidance = missing ? $"The saved tool is missing. Locate {editor.Design.Tool} again."
+            : path == null ? $"Select a trusted copy of {editor.Design.Tool} on this PC."
+            : !editor.CanUseDesign ? "Resolve or discard the command draft first."
+            : suggestion != null ? "Output already exists. Choose a new name."
+            : issue?.Message ?? blocked?.Message ?? (empty == null ? editor.InputError : $"Choose a file for {empty.Label}.");
+        bool problem = issue != null || blocked != null || missing;
+        Resolved.Classes.Set("failure", problem);
+        LogHeading.Text = problem && ClearOutput.IsEnabled ? "Last run" : "Output";
+        Resolved.FontFamily = guidance != null || standalone ? FontFamily : Mono;
+        Resolved.Text = guidance ?? (!standalone ? command : count == 1 ? "Ready  ·  1 argument" : $"Ready  ·  {count} arguments");
+        ToolTip.SetTip(Resolved, issue?.Message ?? guidance ?? command);
+        FileAction.IsVisible = field != null && path != null && editor.CanUseDesign && !IsRunning;
+        FileAction.Tag = field?.Id;
+        if (field != null)
         {
-            int count = editor.Preview?.Arguments.Length ?? 0;
-            Resolved.Text = path == null ? $"Select a trusted copy of {editor.Design.Tool} on this PC."
-                : editor.InputError ?? (count == 1 ? "Ready  ·  1 argument" : $"Ready  ·  {count} arguments");
-            ToolTip.SetTip(ChooseTool, path ?? "Choose the executable to remember on this PC");
+            string name = Path.GetFileName(suggestion) ?? "";
+            FileAction.Content = suggestion == null ? "Go to field" : name.Length <= 20 ? $"Use {name}" : $"Use …{name[^17..]}";
+            string help = suggestion == null ? $"Go to {field.Label}" : $"Use {suggestion}";
+            AutomationProperties.SetName(FileAction, help);
+            ToolTip.SetTip(FileAction, help);
         }
-        else Resolved.Text = command ?? path ?? $"Choose a trusted executable for {editor.Design.Tool}.";
-        ToolTip.SetTip(Resolved, command ?? Resolved.Text);
         QueueButton.Content = queue.Jobs.Count == 0 ? "Queue" : $"Queue ({queue.Jobs.Count})";
         QueueButton.IsEnabled = !IsRunning;
         RunButton.IsEnabled = path != null && editor.Preview != null && editor.CanUseDesign && !IsRunning;
+    }
+
+    private void ClearIssue()
+    {
+        search?.Cancel();
+        issue = null;
+        suggestion = null;
+        blocked = null;
+    }
+
+    private async void SuggestOutput(FileProblem problem, string? accepted = null)
+    {
+        search?.Cancel();
+        using var request = new CancellationTokenSource();
+        search = request;
+        var preview = editor.Preview;
+        var reserved = editor.Design.Fields.Where(f => f.Kind == "saveFile" && f.Id != problem.Field.Id)
+            .Select(f => editor.Value(f.Id)).Concat(queue.Jobs.SelectMany(j => j.Outputs)).ToArray();
+        try
+        {
+            string? next = await Task.Run(() =>
+            {
+                string file = Path.GetFullPath(problem.Value);
+                if (!Directory.Exists(Path.GetDirectoryName(file)) || !Path.Exists(file)) return null;
+                var used = reserved.Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                return JobQueue.Available(file, used, request.Token);
+            });
+            if (request.IsCancellationRequested || issue != problem || IsRunning) return;
+            if (next != null && accepted == next && ReferenceEquals(preview, editor.Preview)
+                && IsEffectivelyVisible && TopLevel.GetTopLevel(this) != null)
+            {
+                ClearIssue();
+                OutputSelected?.Invoke(problem.Field.Id, next);
+                InvalidFile?.Invoke(problem.Field.Id);
+            }
+            else suggestion = next;
+            Refresh();
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or ArgumentException or NotSupportedException)
+        {
+            // Keep the original file error and manual edit available.
+        }
+        finally { if (search == request) search = null; }
     }
 
     private async void SelectTool()
@@ -117,6 +192,7 @@ public sealed partial class RunPanel : UserControl
             })).FirstOrDefault();
             if (file?.TryGetLocalPath() is not string path) return;
             tools.Select(editor.Tool, path);
+            ClearIssue();
             ResetOutput();
             Refresh();
         }
@@ -148,6 +224,7 @@ public sealed partial class RunPanel : UserControl
         Limit.IsVisible = CopyOutput.IsEnabled = ClearOutput.IsEnabled = JumpToEnd.IsVisible = false;
         following = EmptyOutput.IsVisible = true;
         EmptyOutput.Text = "Run a command to see its output here.";
+        LogHeading.Text = "Output";
         SetOutcome("No runs yet");
         ShowOutput(visible);
     }
@@ -235,25 +312,47 @@ public sealed partial class RunPanel : UserControl
     private async void Start()
     {
         if (IsRunning) return;
-        ResetOutput(visible: true);
-        int run = generation;
-        StopButton.IsEnabled = true;
-        StopButton.IsVisible = Busy.IsVisible = true;
-        QueueButton.IsEnabled = RunButton.IsVisible = ChooseTool.IsEnabled = false;
-        EmptyOutput.Text = "Waiting for output…";
-        SetOutcome("Running");
-        if (standalone) Resolved.Text = "Running…";
-        clock.Restart();
-        timer.Start();
-        RunningChanged?.Invoke(true);
+        ClearIssue();
+        int run = 0;
+        bool started = false;
+        void BeginRun()
+        {
+            started = true;
+            ResetOutput(visible: true);
+            Refresh();
+            run = generation;
+            StopButton.IsEnabled = true;
+            StopButton.IsVisible = Busy.IsVisible = true;
+            QueueButton.IsEnabled = RunButton.IsVisible = ChooseTool.IsEnabled = false;
+            EmptyOutput.Text = "Waiting for output…";
+            SetOutcome("Running");
+            if (standalone) Resolved.Text = "Running…";
+            clock.Restart();
+            timer.Start();
+            RunningChanged?.Invoke(true);
+            FileAction.IsVisible = false;
+        }
         try
         {
             var progress = new Progress<OutputChunk>(chunk =>
             {
                 if (generation == run) ShowLog(latest + Format(chunk));
             });
-            var result = await runs.RunAsync(progress);
+            var result = await runs.RunAsync(progress, BeginRun);
             if (result == null) return;
+            if (!started)
+            {
+                if (runs.InvalidField is { } id)
+                {
+                    var field = editor.Design.Fields.Single(f => f.Id == id);
+                    issue = new FileProblem(field, editor.Value(id), result.Error!);
+                    if (field.Kind == "saveFile") SuggestOutput(issue);
+                    InvalidFile?.Invoke(id);
+                }
+                else blocked = (editor.Preview, result.Error!);
+                Refresh();
+                return;
+            }
             generation++;
             // A short-lived process may finish before the UI dispatcher delivers its progress.
             var log = string.Concat(result.Output.Select(Format));
@@ -263,7 +362,7 @@ public sealed partial class RunPanel : UserControl
                 RunStatus.Succeeded when result.ExitCode == 1 => "No matches · Exit 1",
                 RunStatus.Succeeded => "Succeeded · Exit 0",
                 RunStatus.Cancelled => "Cancelled",
-                RunStatus.FailedToStart => runs.InvalidField != null ? "Check file" : "Could not start",
+                RunStatus.FailedToStart => "Could not start",
                 _ => $"Failed · Exit {result.ExitCode}"
             }, result.Status);
             EmptyOutput.Text = result is { Status: RunStatus.Succeeded, ExitCode: 1 } ? "No matches." : "No console output.";
@@ -283,15 +382,17 @@ public sealed partial class RunPanel : UserControl
         }
         finally
         {
-            clock.Stop();
-            timer.Stop();
-            UpdateTime();
-            ClearOutput.IsEnabled = true;
-            Busy.IsVisible = StopButton.IsVisible = false;
-            RunButton.IsVisible = ChooseTool.IsEnabled = true;
-            Refresh();
-            RunningChanged?.Invoke(false);
-            if (runs.InvalidField is { } id) InvalidFile?.Invoke(id);
+            if (started)
+            {
+                clock.Stop();
+                timer.Stop();
+                UpdateTime();
+                ClearOutput.IsEnabled = true;
+                Busy.IsVisible = StopButton.IsVisible = false;
+                RunButton.IsVisible = ChooseTool.IsEnabled = true;
+                Refresh();
+                RunningChanged?.Invoke(false);
+            }
         }
     }
 }

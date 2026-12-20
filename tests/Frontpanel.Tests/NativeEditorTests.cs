@@ -473,6 +473,7 @@ public sealed class NativeEditorTests
         input.Text = "probe x | unsafe";
         Press(window, PhysicalKey.Enter, RawInputModifiers.Control);
         Assert.IsTrue(start.IsVisible && start.FindControl<TextBlock>("Problem")!.IsVisible);
+        Assert.AreEqual("|", input.SelectedText);
         input.Text = "probe --tag \"A λ\" --tag \"A λ\"";
         Assert.IsTrue(start.FindControl<TextBlock>("ArgumentCount")!.Text!.StartsWith("4 arguments"));
         Assert.AreEqual(5, start.FindControl<StackPanel>("Arguments")!.Children.Count);
@@ -680,6 +681,77 @@ public sealed class NativeEditorTests
             Environment.SetEnvironmentVariable("FRONTPANEL_DATA_HOME", home);
             folder.Delete(true);
         }
+    }
+
+    [TestMethod]
+    public Task RecentDesignRecoveryRemovesOnlyTheChosenEntry() => InStudio(window =>
+    {
+        var start = Find<StartScreen>(window, "Start");
+        var missing = Path.Combine(Profile, "Moved", "old.json");
+        var keep = Path.Combine(Profile, "keep.json");
+        File.WriteAllText(keep, ProjectTests.VideoJson);
+        start.Remember(keep);
+        start.Remember(missing);
+        start.ShowRecent();
+        var input = start.FindControl<TextBox>("CommandInput")!;
+        input.Text = "probe --draft";
+        var recent = start.FindControl<StackPanel>("RecentFiles")!;
+        Layout(window);
+        Click(window, (Button)recent.Children[0]);
+        var remove = start.FindControl<Button>("RemoveRecent")!;
+        Assert.IsNotNull(remove);
+        Assert.IsTrue(remove.IsEffectivelyVisible);
+        Click(window, remove);
+        CollectionAssert.AreEqual(new[] { keep }, start.ReadRecent());
+        Assert.IsFalse(remove.IsEffectivelyVisible);
+        Assert.AreEqual("probe --draft", input.Text);
+        Assert.IsTrue(File.Exists(keep));
+    }, start: true);
+
+    [TestMethod]
+    public Task RecentDesignRelocationRequiresASuccessfulOpen() => InStudio(window =>
+    {
+        var start = Find<StartScreen>(window, "Start");
+        string missing = Path.Combine(Profile, "old.json");
+        string moved = Path.Combine(Profile, "new.json");
+        string broken = Path.Combine(Profile, "broken.json");
+        File.WriteAllText(moved, ProjectTests.VideoJson);
+        File.WriteAllText(broken, "{}");
+        start.Remember(missing);
+        start.ShowRecent();
+        Layout(window);
+        Click(window, (Button)start.FindControl<StackPanel>("RecentFiles")!.Children.Single());
+        var locate = start.FindControl<Button>("LocateRecent")!;
+        foreach (var choice in new string?[] { null, broken })
+        {
+            window.PickOpenPath = () => Task.FromResult(choice);
+            Click(window, locate);
+            Until(window, () => start.IsEnabled);
+            CollectionAssert.AreEqual(new[] { missing }, start.ReadRecent());
+            Assert.IsTrue(locate.IsEffectivelyVisible);
+        }
+        window.PickOpenPath = () => Task.FromResult<string?>(moved);
+        Click(window, locate);
+        Until(window, () => !start.IsVisible && start.IsEnabled);
+        CollectionAssert.AreEqual(new[] { moved }, start.ReadRecent());
+        Assert.AreEqual("Video Compressor", Find<TextBlock>(window, "AppTitle").Text);
+    }, start: true);
+
+    [TestMethod]
+    public async Task MissingToolRequiresExplicitReselection()
+    {
+        using var temp = new TestProfile();
+        string exe = Path.Combine(temp.Path, "missing.exe");
+        File.WriteAllText(exe, "");
+        new ToolSelection(Path.Combine(temp.Path, "executable.json")).Select("ffmpeg", exe);
+        File.Delete(exe);
+        await InStudio(window =>
+        {
+            var panel = All<RunPanel>(window).Single();
+            Assert.IsFalse(panel.FindControl<Button>("RunButton")!.IsEnabled);
+            Assert.AreEqual("Locate tool", panel.FindControl<TextBlock>("ToolAction")!.Text);
+            Assert.Contains("missing", panel.FindControl<SelectableTextBlock>("Resolved")!.Text!);
+        }, profile: temp.Path);
     }
 
     [TestMethod]
@@ -1172,6 +1244,7 @@ public sealed class NativeEditorTests
         Press(dialog, PhysicalKey.Enter, RawInputModifiers.Control);
         Assert.IsTrue(dialog.IsVisible);
         Assert.IsTrue(All<TextBlock>(dialog).Any(t => t.Text?.Contains("Unclosed") == true));
+        Assert.AreEqual("\"", text.SelectedText);
         text.Text = "probe --tag A";
         Press(dialog, PhysicalKey.Enter, RawInputModifiers.Control);
         All<ComboBox>(dialog).Single().SelectedIndex = 2;
@@ -1196,6 +1269,89 @@ public sealed class NativeEditorTests
         Click(window, toggle);
         Assert.IsFalse(bar.FindControl<Border>("Drawer")!.IsVisible);
     });
+
+    [TestMethod]
+    public async Task RunGuidancePreservesOutputWhenAFileNeedsCorrection()
+    {
+        using var temp = new TestProfile();
+        new ToolSelection(Path.Combine(temp.Path, "executable.json")).Select("ffmpeg", ProcessRunnerTests.ProbePath);
+        await InStudio(window =>
+        {
+            var panel = All<RunPanel>(window).Single();
+            var input = Box(window, "input").GetVisualDescendants().OfType<TextBox>().Single();
+            var output = Box(window, "output").GetVisualDescendants().OfType<TextBox>().Single();
+            string source = Path.Combine(Profile, "clip.mp4");
+            string target = Path.Combine(Profile, "movie.mp4");
+            File.WriteAllText(source, "source");
+            input.Text = source;
+            output.Text = target;
+            var run = panel.FindControl<Button>("RunButton")!;
+            var log = panel.FindControl<SelectableTextBlock>("Output")!;
+            Layout(window);
+            Click(window, run);
+            Until(window, () => !panel.IsRunning && run.IsVisible);
+            var previous = log.Text;
+            Assert.Contains("clip.mp4", previous!);
+            File.WriteAllText(target, "keep");
+            File.WriteAllText(Path.Combine(Profile, "movie (2).mp4"), "also keep");
+            Click(window, run);
+            Assert.AreEqual(previous, log.Text);
+            Assert.IsTrue(output.IsFocused);
+            Assert.IsFalse(panel.IsRunning);
+            Assert.AreEqual("keep", File.ReadAllText(target));
+            Assert.AreEqual("Last run", panel.FindControl<TextBlock>("LogHeading")!.Text);
+            var action = panel.FindControl<Button>("FileAction")!;
+            Until(window, () => Equals(action.Content, "Use movie (3).mp4"));
+            var taken = Path.Combine(Profile, "movie (3).mp4");
+            File.WriteAllText(taken, "taken");
+            Click(window, action);
+            Until(window, () => Equals(action.Content, "Use movie (4).mp4"));
+            Assert.AreEqual(target, output.Text);
+            Click(window, action);
+            var proposed = Path.Combine(Profile, "movie (4).mp4");
+            Until(window, () => output.Text == proposed);
+            Assert.AreEqual("taken", File.ReadAllText(taken));
+            Assert.IsFalse(File.Exists(proposed));
+            Assert.AreEqual(previous, log.Text);
+            Assert.IsFalse(action.IsVisible);
+            Assert.AreEqual("Output", panel.FindControl<TextBlock>("LogHeading")!.Text);
+            Click(window, Find<Button>(window, "UndoButton"));
+            Assert.AreEqual(target, Box(window, "output").GetVisualDescendants().OfType<TextBox>().Single().Text);
+        }, profile: temp.Path);
+    }
+
+    [TestMethod]
+    public async Task RunGuidanceFollowsEmptyFieldsAndClearsAfterEdits()
+    {
+        using var temp = new TestProfile();
+        new ToolSelection(Path.Combine(temp.Path, "executable.json")).Select("ffmpeg", ProcessRunnerTests.ProbePath);
+        await InStudio(window =>
+        {
+            var panel = All<RunPanel>(window).Single();
+            var file = panel.FindControl<Button>("FileAction")!;
+            var run = panel.FindControl<Button>("RunButton")!;
+            var input = Box(window, "input").GetVisualDescendants().OfType<TextBox>().Single();
+            var output = Box(window, "output").GetVisualDescendants().OfType<TextBox>().Single();
+            input.Text = output.Text = "";
+            Layout(window);
+            Assert.IsFalse(run.IsEnabled);
+            Assert.AreEqual("input", file.Tag);
+            Click(window, file);
+            Assert.IsTrue(input.IsFocused);
+            input.Text = Path.Combine(Profile, "missing.mp4");
+            Assert.AreEqual("output", file.Tag);
+            output.Text = Path.Combine(Profile, "new.mp4");
+            Layout(window);
+            Assert.IsFalse(file.IsVisible);
+            Click(window, run);
+            Assert.IsTrue(input.IsFocused);
+            Assert.Contains("existing file", panel.FindControl<SelectableTextBlock>("Resolved")!.Text!);
+            Assert.IsFalse(panel.FindControl<Border>("Drawer")!.IsVisible);
+            input.Text = Path.Combine(Profile, "changed.mp4");
+            Assert.IsFalse(file.IsVisible);
+            Assert.IsTrue(run.IsEnabled);
+        }, profile: temp.Path);
+    }
 
     [TestMethod]
     public Task RunDrawerKeepsResultsUntilClearedAndSurfacesFailure() => InStudio(_ =>

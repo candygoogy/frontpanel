@@ -48,9 +48,8 @@ public sealed class RunSession
         fieldId = null;
         if (!editor.CanUseDesign) return "Resolve or discard the command draft first.";
         if (editor.Preview == null) return editor.InputError ?? "Complete the form first.";
-        var path = Executable;
-        if (!File.Exists(path)) return "Choose a trusted executable before running.";
-        return CheckFiles(editor, path, out fieldId);
+        if (!tools.Check(editor.Tool)) return "Choose a trusted executable before running.";
+        return CheckFiles(editor, Executable!, out fieldId);
     }
 
     internal static string? CheckFiles(RunSource source, string executable, out string? fieldId)
@@ -89,14 +88,16 @@ public sealed class RunSession
         return null;
     }
 
-    public async Task<RunResult?> RunAsync(IProgress<OutputChunk>? progress = null)
+    public Task<RunResult?> RunAsync(IProgress<OutputChunk>? progress = null) => RunAsync(progress, null);
+
+    internal async Task<RunResult?> RunAsync(IProgress<OutputChunk>? progress, Action? starting)
     {
         if (IsRunning) return null;
         var problem = ValidationError(out var fieldId);
         InvalidField = fieldId;
         if (problem != null)
             return new RunResult(RunStatus.FailedToStart, null, [], false, problem);
-        return await ExecuteAsync(Executable!, editor.Preview!.Arguments, progress);
+        return await ExecuteAsync(Executable!, editor.Preview!.Arguments, progress, starting);
     }
 
     internal async Task<RunResult> RunJobAsync(QueueJob job, IProgress<OutputChunk>? progress)
@@ -109,12 +110,14 @@ public sealed class RunSession
         return await ExecuteAsync(job.Executable, job.Preview!.Arguments, progress);
     }
 
-    private async Task<RunResult> ExecuteAsync(string path, string[] arguments, IProgress<OutputChunk>? progress)
+    private async Task<RunResult> ExecuteAsync(string path, string[] arguments, IProgress<OutputChunk>? progress,
+        Action? starting = null)
     {
         using var cancellation = new CancellationTokenSource();
         active = cancellation;
         try
         {
+            starting?.Invoke();
             var result = await runner(path, arguments, progress, cancellation.Token);
             // ripgrep reports a completed search with no hits as exit 1. Keep the
             // actual exit code and require both the design and selected tool to agree.

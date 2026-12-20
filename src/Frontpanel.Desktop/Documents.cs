@@ -18,6 +18,7 @@ public sealed partial class MainWindow
 
     private void ConfigureDocuments(string local)
     {
+        PickOpenPath = PickOpenPathAsync;
         PickSavePath = PickSavePathAsync;
         tools = new ToolSelection(Path.Combine(local, "executable.json"));
         recoveryFolder = Path.Combine(local, "Recovery");
@@ -61,7 +62,8 @@ public sealed partial class MainWindow
             }
         };
         doc.Execution.Connect(session, tools);
-        doc.Execution.InvalidFile += id => form.FocusField(id);
+        doc.Execution.InvalidFile += id => { if (active == doc) form.FocusField(id); };
+        doc.Execution.OutputSelected += (id, value) => { if (active == doc) form.SetOutput(id, value); };
         doc.Execution.RunningChanged += running =>
         {
             TabBar.IsEnabled = Toolbar.IsEnabled = CommandBar.IsEnabled = Workspace.IsEnabled = !running;
@@ -101,7 +103,6 @@ public sealed partial class MainWindow
             Settings.Children.Clear();
             selected = -1;
             Start.IsVisible = true;
-            Start.Problem.IsVisible = false;
             Start.ShowRecent();
             ShowRecovery();
             Start.CommandInput.Focus();

@@ -124,7 +124,7 @@ internal sealed class JobQueue(RunSource source, RunSession session)
         return job;
     }
 
-    private static string Available(string file, HashSet<string> used)
+    internal static string Available(string file, HashSet<string> used, CancellationToken cancellation = default)
     {
         var path = Path.GetFullPath(file);
         var stem = Path.GetFileNameWithoutExtension(path);
@@ -132,7 +132,10 @@ internal sealed class JobQueue(RunSource source, RunSession session)
         var folder = Path.GetDirectoryName(path)!;
         string candidate = path;
         for (int n = 2; Path.Exists(candidate) || !used.Add(candidate); n++)
+        {
+            cancellation.ThrowIfCancellationRequested();
             candidate = Path.Combine(folder, $"{stem} ({n}){extension}");
+        }
         return candidate;
     }
 

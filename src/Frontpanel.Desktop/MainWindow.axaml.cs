@@ -37,7 +37,8 @@ public sealed partial class MainWindow : Window
             Start.CommandInput.Text = "";
         };
         Start.Example += LoadExample;
-        Start.Open += OpenDesign;
+        Start.Open += path => OpenDesign(path);
+        Start.Locate += path => OpenDesign(replaceRecent: path);
         Opened += (_, _) => Start.CommandInput.Focus();
         NewCommand.Click += (_, _) => ShowCommand(true);
         SuggestFields.Click += (_, _) => ReviewSuggestions();
@@ -343,7 +344,7 @@ public sealed partial class MainWindow : Window
         Execution.Refresh();
         active!.Observe();
         UpdateCaption();
-        if (editor.InputError is { } error) ShowHint(error, error: true);
+        if (editor.InputError is { } error && Execution.Executable == null) ShowHint(error, error: true);
         else if (preview) ShowHint("Save a preset to reuse these values. File selections stay local.");
         else if (SelectedId == null) ShowHint("Choose a control in the inspector to turn this argument into a field.");
         else ShowHint("Drag to move a field. Alt + ↑ / ↓ reorders. Alt + ← / → splits or pairs.");

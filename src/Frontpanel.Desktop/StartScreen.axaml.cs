@@ -9,6 +9,8 @@ namespace Frontpanel.Desktop;
 public sealed partial class StartScreen : UserControl
 {
     private string settings = "";
+    private string? missingRecent;
+    internal event Action<string>? Locate;
     internal ToolProfiles? Profiles { get; set; }
     internal event Action<string>? Import;
     internal event Action<string?>? Open;
@@ -20,13 +22,29 @@ public sealed partial class StartScreen : UserControl
         OpenDesign.Click += (_, _) => Open?.Invoke(null);
         TryExample.Click += (_, _) => Example?.Invoke();
         ImportCommand.Click += (_, _) => Submit();
+        LocateRecent.Click += (_, _) => { if (missingRecent != null) Locate?.Invoke(missingRecent); };
+        RemoveRecent.Click += (_, _) =>
+        {
+            if (missingRecent == null) return;
+            try
+            {
+                var remaining = ExceptRecent(missingRecent).ToArray();
+                if (remaining.Length == 0) File.Delete(settings);
+                else File.WriteAllText(settings, JsonSerializer.Serialize(remaining));
+                ShowRecent();
+                CommandInput.Focus();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                ShowError("Could not update recent designs. " + ex.Message, missingRecent);
+            }
+        };
         ClearRecent.Click += (_, _) =>
         {
             try
             {
                 File.Delete(settings);
                 ShowRecent();
-                Problem.IsVisible = false;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -42,7 +60,7 @@ public sealed partial class StartScreen : UserControl
 
     internal void CountArguments()
     {
-        Problem.IsVisible = false;
+        ClearProblem();
         Arguments.Children.Clear();
         string text = CommandInput.Text ?? "";
         ArgumentCount.Text = "Import won’t run the command.";
@@ -73,14 +91,33 @@ public sealed partial class StartScreen : UserControl
         catch (FormatException ex)
         {
             ShowError(string.IsNullOrWhiteSpace(CommandInput.Text) ? "Paste a command or try the example." : ex.Message);
-            CommandInput.Focus();
+            if (ex is CommandSyntaxException syntax) SelectProblem(CommandInput, syntax.Offset);
+            else CommandInput.Focus();
         }
     }
 
-    internal void ShowError(string message)
+    internal static void SelectProblem(TextBox input, int offset)
     {
+        input.Focus();
+        int length = input.Text?.Length ?? 0;
+        input.SelectionStart = Math.Min(offset, length);
+        input.SelectionEnd = Math.Min(offset + 1, length);
+    }
+
+    private void ClearProblem()
+    {
+        missingRecent = null;
+        Problem.IsVisible = RecentActions.IsVisible = false;
+    }
+
+    internal void ShowError(string message, string? missing = null)
+    {
+        missingRecent = missing;
+        RecentActions.IsVisible = missing != null;
         Problem.Text = message;
         Problem.IsVisible = true;
+        ToolTip.SetTip(Problem, missing);
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => Problem.BringIntoView(), Avalonia.Threading.DispatcherPriority.Loaded);
     }
 
     internal void Configure(string home)
@@ -102,11 +139,14 @@ public sealed partial class StartScreen : UserControl
         return [];
     }
 
-    internal void Remember(string path)
+    private IEnumerable<string> ExceptRecent(string? path) =>
+        ReadRecent().Where(item => !string.Equals(item, path, StringComparison.OrdinalIgnoreCase));
+
+    internal void Remember(string path, string? replaced = null)
     {
         try
         {
-            var recent = ReadRecent().Prepend(path).Distinct(StringComparer.OrdinalIgnoreCase).Take(5);
+            var recent = ExceptRecent(replaced).Prepend(path).Distinct(StringComparer.OrdinalIgnoreCase).Take(5);
             Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
             File.WriteAllText(settings, JsonSerializer.Serialize(recent));
         }
@@ -118,6 +158,7 @@ public sealed partial class StartScreen : UserControl
 
     internal void ShowRecent()
     {
+        ClearProblem();
         RecentFiles.Children.Clear();
         foreach (var path in ReadRecent())
         {

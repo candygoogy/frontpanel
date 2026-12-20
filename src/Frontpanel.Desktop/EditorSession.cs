@@ -88,6 +88,7 @@ public sealed class EditorSession : RunSource
 
     public DraftStatus Status { get; private set; }
     public string? DraftError { get; private set; }
+    internal int? DraftErrorOffset { get; private set; }
     public Command? Pending { get; private set; }
     public bool CanUndo => undo.Count > 0;
     public bool CanRedo => redo.Count > 0;
@@ -270,6 +271,7 @@ public sealed class EditorSession : RunSource
         Status = DraftStatus.Valid;
         Pending = null;
         DraftError = null;
+        DraftErrorOffset = null;
     }
 
     public void ApplyDraft(string text)
@@ -319,6 +321,7 @@ public sealed class EditorSession : RunSource
         {
             Status = DraftStatus.Invalid;
             DraftError = error.Message;
+            DraftErrorOffset = (error as CommandSyntaxException)?.Offset;
         }
     }
 

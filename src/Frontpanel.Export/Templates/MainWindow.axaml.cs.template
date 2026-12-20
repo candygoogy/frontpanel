@@ -7,6 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using GeneratedApp.Core;
 
 namespace GeneratedApp;
@@ -50,6 +51,7 @@ public sealed partial class MainWindow : Window
         if (string.IsNullOrEmpty(local) || !Path.IsPathFullyQualified(local))
             local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Frontpanel");
         Execution.Connect(model, new ToolSelection(Path.Combine(local, "Apps", "__KEY__", "executable.json")), standalone: true);
+        Execution.OutputSelected += (id, value) => files[id].Text = value;
         Execution.InvalidFile += id =>
         {
             if (!files.TryGetValue(id, out var input)) return;
@@ -69,7 +71,12 @@ public sealed partial class MainWindow : Window
             Execution.Stop();
         };
 __WIRE__
-        SizeChanged += (_, e) => layout.Resize(e.NewSize.Width);
+        SizeChanged += (_, e) =>
+        {
+            layout.Resize(e.NewSize.Width);
+            if (files.Values.FirstOrDefault(input => input.IsFocused) is { } focused)
+                Dispatcher.UIThread.Post(() => focused.BringIntoView(), DispatcherPriority.Loaded);
+        };
         layout.Resize(Width);
         Refresh();
     }

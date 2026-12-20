@@ -76,6 +76,11 @@ internal sealed class FormPreview : StackPanel
         if (selected != null) boxes[selected].BringIntoView();
     }
 
+    public void SetOutput(string id, string value)
+    {
+        if (inputs.GetValueOrDefault(id) is TextBox input) input.Text = value;
+    }
+
     public void FocusField(string id)
     {
         if (inputs.TryGetValue(id, out var input))
