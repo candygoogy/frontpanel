@@ -7,7 +7,7 @@ namespace Frontpanel.Desktop;
 internal sealed record FieldSuggestion(int Index, string? Option, string? Prefix, string Value,
     Field Field, bool Recommended, string Explanation);
 
-internal static class FieldSuggestions
+internal static partial class FieldSuggestions
 {
     // Use the example's curated choices, never query an executable or inspect a pasted path.
     private static readonly Lazy<Dictionary<string, Field>> Video = new(() =>
@@ -41,10 +41,10 @@ internal static class FieldSuggestions
         };
     }
 
-    public static bool Pairs(string tool, string flag, Argument next) =>
-        IsFlag(flag) && !Switch(tool, flag) && (next is Argument.Reference { Prefix: null } ||
+    public static bool Pairs(string tool, string flag, Argument next) => ProfilePair(tool, flag) ??
+        (IsFlag(flag) && !Switch(tool, flag) && (next is Argument.Reference { Prefix: null } ||
         next is Argument.Literal literal && literal.Value != "--" && !IsFlag(literal.Value) &&
-        CommandLine.OptionPrefix(literal.Value) == null);
+        CommandLine.OptionPrefix(literal.Value) == null));
 
     public static List<FieldSuggestion> Find(Project design)
     {
@@ -56,6 +56,33 @@ internal static class FieldSuggestions
         var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         bool hasInput = false;
         int ordinal = 1;
+        if (Profile(design) is { } known)
+        {
+            foreach (var item in known)
+            {
+                if (args[item.Index] is not Argument.Literal literal) continue;
+                string value = literal.Value[(item.Prefix?.Length ?? 0)..];
+                if (item.Kind is "openFile" or "saveFile" && !FileCandidate(value)) continue;
+                var initial = item.Kind switch
+                {
+                    "choice" => JsonSerializer.SerializeToElement(value),
+                    "checkbox" => JsonSerializer.SerializeToElement(true),
+                    _ => default
+                };
+                string explanation = item.Kind switch
+                {
+                    "choice" => string.Join(" · ", ZipLevels),
+                    "checkbox" => "Off omits this argument",
+                    "text" => "Search pattern · no default",
+                    _ => "Path stays in preview"
+                };
+                Append(item.Index, item.Option, item.Prefix, value,
+                    new("", item.Kind, item.Label, Options: item.Kind == "choice" ? ZipLevels : null, Default: initial),
+                    true, explanation);
+            }
+            return result;
+        }
+
         for (int i = 0; i < args.Length; i++)
         {
             if (args[i] is not Argument.Literal literal) continue;
@@ -146,13 +173,20 @@ internal static class FieldSuggestions
                     "-filter_complex" => "Filter graph", _ => label
                 };
 
+            Append(index, option, prefix, hidden ? "••••" : value, new("", kind, label, min, max, options, initial),
+                recommended, explanation);
+        }
+
+        void Append(int index, string? option, string? prefix, string value, Field field, bool recommended, string explanation)
+        {
+            string label = field.Label;
             string basis = label;
             int count = counts.GetValueOrDefault(basis, 1);
             while (!labels.Add(label)) label = $"{basis} {++count}";
             counts[basis] = count;
             while (!ids.Add($"field{ordinal}")) ordinal++;
-            var field = new Field($"field{ordinal++}", kind, label, min, max, options, initial);
-            result.Add(new(index, option, prefix, hidden ? "••••" : value, field, recommended, explanation));
+            field = field with { Id = $"field{ordinal++}", Label = label };
+            result.Add(new(index, option, prefix, value, field, recommended, explanation));
         }
     }
 

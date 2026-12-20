@@ -172,6 +172,7 @@ public sealed partial class QueueWindow : Window
         var row = rows[job];
         row.State.Text = job.Status switch
         {
+            RunStatus.Succeeded when job.ExitCode == 1 => "No matches",
             RunStatus.Succeeded => "Succeeded",
             RunStatus.Cancelled => "Stopped",
             RunStatus.FailedToStart => "Blocked",
@@ -215,7 +216,8 @@ public sealed partial class QueueWindow : Window
     private void ShowLog(QueueJob job)
     {
         Log.Text = job.Log.Length == 0 ? job.Pending ? "Waiting to run." : job.Running ? "Waiting for output…"
-            : "No output was written." : (job.Truncated ? "Partial output shown.\n" : "") + job.Log;
+            : job is { Status: RunStatus.Succeeded, ExitCode: 1 } ? "No matches (exit 1)."
+            : "No console output." : (job.Truncated ? "Partial output shown.\n" : "") + job.Log;
         if (job.Running && Log.IsVisible) Transcript.ScrollToEnd();
     }
 

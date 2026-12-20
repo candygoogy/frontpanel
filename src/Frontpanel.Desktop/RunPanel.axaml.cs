@@ -260,11 +260,13 @@ public sealed partial class RunPanel : UserControl
             ShowLog(result.Error == null ? log : log.Length == 0 ? result.Error : log + Environment.NewLine + result.Error);
             SetOutcome(result.Status switch
             {
+                RunStatus.Succeeded when result.ExitCode == 1 => "No matches · Exit 1",
                 RunStatus.Succeeded => "Succeeded · Exit 0",
                 RunStatus.Cancelled => "Cancelled",
                 RunStatus.FailedToStart => runs.InvalidField != null ? "Check file" : "Could not start",
                 _ => $"Failed · Exit {result.ExitCode}"
             }, result.Status);
+            EmptyOutput.Text = result is { Status: RunStatus.Succeeded, ExitCode: 1 } ? "No matches." : "No console output.";
             if (result.Truncated)
             {
                 Limit.Text = result.Error == null ? "Capture stopped at 1 MiB. Showing the end of the captured text." : "Output incomplete.";
@@ -274,6 +276,7 @@ public sealed partial class RunPanel : UserControl
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
+            EmptyOutput.Text = "No console output.";
             SetOutcome("Run failed", RunStatus.FailedToStart);
             ShowLog(ex.Message);
             ShowOutput(true);
@@ -283,7 +286,6 @@ public sealed partial class RunPanel : UserControl
             clock.Stop();
             timer.Stop();
             UpdateTime();
-            EmptyOutput.Text = "No output was written.";
             ClearOutput.IsEnabled = true;
             Busy.IsVisible = StopButton.IsVisible = false;
             RunButton.IsVisible = ChooseTool.IsEnabled = true;

@@ -46,10 +46,12 @@ public sealed class LibraryTests
             var session = new EditorSession();
             session.Open(ProjectJson.Read(ProjectJson.Write(template)));
             session.SetValue("input", "source clip.mp4");
-            session.SetValue("output", "result.mp4");
+            bool output = template.Fields.Any(f => f.Kind == "saveFile");
+            if (output) session.SetValue("output", "result.mp4");
             Assert.IsNotNull(session.Preview);
             CollectionAssert.Contains(session.Preview.Arguments, "source clip.mp4");
-            Assert.AreEqual("result.mp4", session.Preview.Arguments.Last());
+            if (template.Tool == "ffmpeg") Assert.AreEqual("result.mp4", session.Preview.Arguments.Last());
+            if (output) CollectionAssert.Contains(session.Preview.Arguments, "result.mp4");
         }
     }
 

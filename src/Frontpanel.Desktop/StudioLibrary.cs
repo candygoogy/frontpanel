@@ -105,5 +105,29 @@ internal sealed class StudioLibrary(string home)
              new("size", "choice", "Image size", Options: ["scale=640:-2", "scale=1280:-2", "scale=1920:-2"]),
              new("output", "saveFile", "Save image as")],
             [["input"], ["time", "size"], ["output"]]);
+        yield return new(1, "Sort lines", "terminal", "dark", "sort",
+            [new Argument.Conditional("reverse", ["/R"]), new Argument.Reference("input"),
+             new Argument.Literal("/O"), new Argument.Reference("output")],
+            [new("input", "openFile", "Text file"), new("reverse", "checkbox", "Reverse order"),
+             new("output", "saveFile", "Save sorted text as")],
+            [["input"], ["reverse"], ["output"]]);
+        yield return new(1, "Create ZIP", "folder", "dark", "7z",
+            [new Argument.Literal("a"), new Argument.Literal("-tzip"), new Argument.Literal("-sae"),
+             new Argument.Literal("-mcu=on"), new Argument.Reference("level", "-mx="), new Argument.Literal("--"),
+             new Argument.Reference("output"), new Argument.Reference("input")],
+            [new("input", "openFile", "Source file"),
+             new("level", "choice", "Compression level", Options: FieldSuggestions.ZipLevels,
+                 Default: JsonSerializer.SerializeToElement("5")),
+             new("output", "saveFile", "Save ZIP as")],
+            [["input"], ["level"], ["output"]]);
+        yield return new(1, "Search file with ripgrep", "terminal", "dark", "rg",
+            [new Argument.Literal("--no-config"), new Argument.Literal("--color=never"), new Argument.Literal("-F"),
+             new Argument.Conditional("lines", ["-n"]), new Argument.Conditional("ignoreCase", ["-i"]),
+             new Argument.Literal("-e"), new Argument.Reference("pattern"), new Argument.Literal("--"),
+             new Argument.Reference("input")],
+            [new("input", "openFile", "Text file"), new("pattern", "text", "Find text", Default: JsonSerializer.SerializeToElement("error")),
+             new("lines", "checkbox", "Line numbers", Default: JsonSerializer.SerializeToElement(true)),
+             new("ignoreCase", "checkbox", "Ignore case", Default: JsonSerializer.SerializeToElement(true))],
+            [["input"], ["pattern"], ["lines", "ignoreCase"]]);
     }
 }

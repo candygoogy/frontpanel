@@ -109,7 +109,7 @@ internal sealed class JobQueue(RunSource source, RunSession session)
 
     private static void Check(QueueJob job)
     {
-        if (RunSession.CheckFiles(job, out _) is { } error) throw new FormatException(error);
+        if (RunSession.CheckFiles(job, job.Executable, out _) is { } error) throw new FormatException(error);
     }
 
     public QueueJob AddCurrent()

@@ -45,7 +45,14 @@ public sealed partial class MainWindow
             1 => "   ·   1 preset",
             var count => $"   ·   {count} presets"
         };
-        return $"{project.Tool}   ·   {fields}{presets}";
+        var tool = project.Tool switch
+        {
+            "7z" => "7-Zip (7z)",
+            "sort" => "Windows Sort",
+            "rg" => "ripgrep (rg)",
+            _ => project.Tool
+        };
+        return $"{tool}   ·   {fields}{presets}";
     }
 
     private async void ShowLibrary()
@@ -203,7 +210,7 @@ public sealed partial class MainWindow
                     }
                     Row(item.Name, LibrarySummary(design), "Use", () => Use(design), ActionButton("Remove…", () => Remove(item)));
                 }
-                var built = builtIns.Where(p => Match(p.Name) || Match(p.Tool)).ToArray();
+                var built = builtIns.Where(p => Match(p.Name) || Match(p.Tool) || Match(LibrarySummary(p))).ToArray();
                 if (built.Length > 0) Group("Built-in templates");
                 foreach (var project in built) Row(project.Name, LibrarySummary(project), "Use", () => Use(project));
             }

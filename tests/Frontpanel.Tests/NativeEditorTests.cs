@@ -1378,6 +1378,26 @@ public sealed class NativeEditorTests
     });
 
     [TestMethod]
+    public Task LibraryOpensNonMediaTemplatesByToolName() => InStudio(window =>
+    {
+        var start = Find<StartScreen>(window, "Start");
+        foreach (var (query, expected) in new[] { ("7-Zip", "Create ZIP"), ("Windows Sort", "Sort lines"), ("ripgrep", "Search file with ripgrep") })
+        {
+            Click(window, start.FindControl<Button>("LibraryButton")!);
+            var dialog = window.OwnedWindows.Single();
+            Layout(dialog);
+            if (TabCount(window) > 0) Answer(dialog, "Templates");
+            All<TextBox>(dialog).Single(t => t.PlaceholderText == "Search the library").Text = query;
+            Layout(dialog);
+            Answer(dialog, "Use");
+            Layout(window);
+            Assert.AreEqual(expected, Find<TextBlock>(window, "AppTitle").Text);
+            Assert.IsFalse(All<RunPanel>(window).Single().IsRunning);
+            Click(window, Find<Button>(window, "Home"));
+        }
+    }, start: true);
+
+    [TestMethod]
     public Task LibrarySearchAndTemplateCopyLeaveTheOriginalUntouched() => InStudio(window =>
     {
         var start = Find<StartScreen>(window, "Start");

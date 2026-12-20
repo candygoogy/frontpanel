@@ -48,12 +48,21 @@ public sealed class RunSession
         fieldId = null;
         if (!editor.CanUseDesign) return "Resolve or discard the command draft first.";
         if (editor.Preview == null) return editor.InputError ?? "Complete the form first.";
-        if (!File.Exists(Executable)) return "Choose a trusted executable before running.";
-        return CheckFiles(editor, out fieldId);
+        var path = Executable;
+        if (!File.Exists(path)) return "Choose a trusted executable before running.";
+        return CheckFiles(editor, path, out fieldId);
     }
 
-    internal static string? CheckFiles(RunSource source, out string? fieldId)
+    internal static string? CheckFiles(RunSource source, string executable, out string? fieldId)
     {
+        // Windows Sort converts arguments to the system code page. A lossy conversion
+        // could overwrite a different file from the one checked below.
+        fieldId = null;
+        if (OperatingSystem.IsWindows() && Path.GetFileName(executable).Equals("sort.exe", StringComparison.OrdinalIgnoreCase) &&
+            System.Text.CodePagesEncodingProvider.Instance.GetEncoding(0) is { } encoding &&
+            source.Preview!.Arguments.Any(arg => encoding.GetString(encoding.GetBytes(arg)) != arg))
+            return "Windows Sort cannot read these characters reliably. Choose simpler file and folder names.";
+
         var destinations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var field in source.Design.Fields)
         {
@@ -95,7 +104,7 @@ public sealed class RunSession
         if (IsRunning) throw new InvalidOperationException("Another job is running.");
         string? error = editor.Tool != job.Tool || Executable != job.Executable || !File.Exists(job.Executable)
             ? "The selected executable changed or is missing. Restore the original selection before retrying."
-            : CheckFiles(job, out _);
+            : CheckFiles(job, job.Executable, out _);
         if (error != null) return new(RunStatus.FailedToStart, null, [], false, error);
         return await ExecuteAsync(job.Executable, job.Preview!.Arguments, progress);
     }
@@ -104,7 +113,18 @@ public sealed class RunSession
     {
         using var cancellation = new CancellationTokenSource();
         active = cancellation;
-        try { return await runner(path, arguments, progress, cancellation.Token); }
+        try
+        {
+            var result = await runner(path, arguments, progress, cancellation.Token);
+            // ripgrep reports a completed search with no hits as exit 1. Keep the
+            // actual exit code and require both the design and selected tool to agree.
+            if (result is { Status: RunStatus.ExitedWithError, ExitCode: 1, Error: null } &&
+                Path.GetFileName(path).Equals("rg.exe", StringComparison.OrdinalIgnoreCase) &&
+                (editor.Design.Tool.Equals("rg", StringComparison.OrdinalIgnoreCase) ||
+                 editor.Design.Tool.Equals("rg.exe", StringComparison.OrdinalIgnoreCase)))
+                return result with { Status = RunStatus.Succeeded };
+            return result;
+        }
         finally { active = null; }
     }
 
