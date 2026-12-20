@@ -198,6 +198,7 @@ public sealed partial class MainWindow
         menu.Items.Add(Item("Edit command…", () => ShowCommand(false)));
         if (id == null) return menu;
         menu.Items.Add(new Separator());
+        menu.Items.Add(Item("Layout and visibility…", () => ShowLayout(id)));
         menu.Items.Add(Item("Move earlier", () => { editor.Shift(id, -1); AfterMove(id); }, Project.Rows[0][0] != id));
         menu.Items.Add(Item("Move later", () => { editor.Shift(id, 1); AfterMove(id); }, Project.Rows[^1][^1] != id));
         menu.Items.Add(Item("Unbind field", () => { editor.Unbind(index); RenderEditor(); }));

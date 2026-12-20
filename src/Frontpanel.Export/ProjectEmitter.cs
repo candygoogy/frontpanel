@@ -180,8 +180,13 @@ public static class ProjectEmitter
         foreach (var f in project.Fields)
         {
             var options = f.Options == null ? "null" : Strings(f.Options);
+            var layout = new List<string>();
+            if (f.Section != null) layout.Add($"Section = {Quote(f.Section)}");
+            if (f.Wide) layout.Add("Wide = true");
+            if (f.ShowWhen is { } rule) layout.Add($"ShowWhen = new VisibilityRule({Quote(rule.Field)}, {Quote(rule.Value)})");
+            string initializer = layout.Count == 0 ? "" : " { " + string.Join(", ", layout) + " }";
             fields.AppendLine($"            new Field({Quote(f.Id)}, {Quote(f.Kind)}, {Quote(f.Label)}, " +
-                $"{Number(f.Min)}, {Number(f.Max)}, {options}),");
+                $"{Number(f.Min)}, {Number(f.Max)}, {options}){initializer},");
         }
         return $$"""
             using GeneratedApp.Core;
@@ -211,7 +216,7 @@ public static class ProjectEmitter
         var indexes = project.Fields.Select((field, i) => (field.Id, i)).ToDictionary();
         foreach (var row in project.Rows)
         {
-            if (row.Length == 2) rows.AppendLine("        <Grid RowSpacing=\"18\" ColumnSpacing=\"20\">");
+            rows.AppendLine("        <Grid RowSpacing=\"18\" ColumnSpacing=\"20\">");
             foreach (var id in row)
             {
                 int i = indexes[id];
@@ -242,14 +247,14 @@ public static class ProjectEmitter
                         """,
                     _ => $"<TextBox x:Name=\"Input{n}\"/>"
                 };
-                var indent = row.Length == 2 ? "          " : "        ";
+                const string indent = "          ";
                 rows.AppendLine(indent + "<StackPanel Spacing=\"6\">");
                 rows.AppendLine(indent + $"  <TextBlock x:Name=\"Label{n}\" Classes=\"label\"/>");
                 foreach (var line in control.ReplaceLineEndings("\n").Split('\n'))
                     rows.AppendLine(indent + "  " + line);
                 rows.AppendLine(indent + "</StackPanel>");
             }
-            if (row.Length == 2) rows.AppendLine("        </Grid>");
+            rows.AppendLine("        </Grid>");
         }
         return rows.ToString().TrimEnd();
     }

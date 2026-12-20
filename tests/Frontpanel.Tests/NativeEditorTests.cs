@@ -1165,4 +1165,89 @@ public sealed class NativeEditorTests
         Assert.IsFalse(Find<Border>(window, "Inspector").IsVisible);
         CollectionAssert.AreEqual(expected, Arguments());
     });
+
+    [TestMethod]
+    public Task LayoutDialogGroupsRowsAndPreviewReflowsWithoutLosingValues() => InStudio(window =>
+    {
+        Click(window, Find<Button>(window, "Wide"));
+        Click(window, Token(window, 7));
+        var edit = All<Button>(window).Single(b => Equals(b.Content, "Layout and visibility…"));
+        edit.BringIntoView();
+        Layout(window);
+        Click(window, edit);
+        var dialog = window.OwnedWindows.Single();
+        Layout(dialog);
+        All<TextBox>(dialog).Single(t => t.PlaceholderText == "No section").Text = "Encoding";
+        var menus = All<ComboBox>(dialog).ToArray();
+        menus[1].SelectedIndex = 1;
+        menus[2].SelectedIndex = 2;
+        menus[3].SelectedIndex = 1;
+        menus[4].SelectedIndex = 0;
+        Answer(dialog, "Apply");
+        Layout(window);
+        bool Grouped() => All<TextBlock>(window).Any(t => t.Text == "Encoding");
+        Assert.IsTrue(Grouped());
+        Click(window, Find<Button>(window, "UndoButton"));
+        Assert.IsFalse(Grouped());
+        Click(window, Find<Button>(window, "RedoButton"));
+        Assert.IsTrue(Grouped());
+        Click(window, Find<Button>(window, "PreviewMode"));
+        var codec = Box(window, "codec");
+        var speed = Box(window, "speed");
+        Assert.IsTrue(speed.Bounds.Width > 1.8 * codec.Bounds.Width);
+        var choices = codec.GetVisualDescendants().OfType<ComboBox>().Single();
+        choices.SelectedIndex = 1;
+        Layout(window);
+        Assert.IsFalse(speed.IsVisible);
+        Assert.IsTrue(codec.Bounds.Width > 500);
+        choices.SelectedIndex = 0;
+        Layout(window);
+        Assert.IsTrue(speed.IsVisible);
+        Assert.AreEqual("medium", speed.GetVisualDescendants().OfType<ComboBox>().Single().SelectedItem);
+        var header = All<Button>(window).Single(b => Equals(ToolTip.GetTip(b), "Encoding"));
+        Click(window, header);
+        Assert.IsFalse(codec.IsEffectivelyVisible);
+        Assert.IsFalse(Box(window, "quality").IsEffectivelyVisible);
+        Assert.IsTrue(Box(window, "output").IsEffectivelyVisible);
+        Click(window, header);
+        Click(window, Find<Button>(window, "Compact"));
+        Assert.IsTrue(Center(Box(window, "speed"), window).Y > Center(Box(window, "codec"), window).Y);
+    });
+
+    [TestMethod]
+    public Task EmptySectionsDisappearAndFileSectionsCanBeCleared() => InStudio(window =>
+    {
+        void Configure(int index, string title, bool conditional)
+        {
+            Click(window, Token(window, index));
+            var edit = All<Button>(window).Single(b => Equals(b.Content, "Layout and visibility…"));
+            edit.BringIntoView();
+            Layout(window);
+            Click(window, edit);
+            var dialog = window.OwnedWindows.Single();
+            Layout(dialog);
+            All<TextBox>(dialog).Single(t => t.PlaceholderText == "No section").Text = title;
+            var menus = All<ComboBox>(dialog).ToArray();
+            if (conditional) menus[2].SelectedIndex = 1;
+            else Assert.AreEqual(2, menus.Length);
+            Answer(dialog, "Apply");
+            Layout(window);
+            Assert.IsFalse(window.OwnedWindows.Any());
+        }
+
+        Configure(1, "Source", false);
+        Configure(5, "Quality settings", true);
+        Click(window, Find<Button>(window, "PreviewMode"));
+        var header = All<Button>(window).Single(b => Equals(ToolTip.GetTip(b), "Quality settings"));
+        var codec = Box(window, "codec").GetVisualDescendants().OfType<ComboBox>().Single();
+        Assert.IsTrue(header.IsVisible);
+        codec.SelectedIndex = 1;
+        Layout(window);
+        Assert.IsFalse(header.IsVisible);
+        Assert.IsFalse(Box(window, "quality").IsEffectivelyVisible);
+        Click(window, Find<Button>(window, "DesignMode"));
+        Assert.IsTrue(Box(window, "quality").IsEffectivelyVisible);
+        Configure(1, "", false);
+        Assert.IsFalse(All<TextBlock>(window).Any(t => t.Text == "Source"));
+    });
 }

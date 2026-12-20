@@ -29,6 +29,19 @@ public static class ProjectValidation
             ValidateField(field);
         }
 
+        foreach (var field in fields.Values)
+        {
+            if (field.Section != null) RequireName(field.Section, field.Id + ".section");
+            if (field.ShowWhen is not { } rule) continue;
+            if (field.Kind is "openFile" or "saveFile")
+                throw new ProjectValidationException(field.Id, "File pickers must stay visible. Clear the visibility rule first.");
+            if (rule.Field == null || !fields.TryGetValue(rule.Field, out var source) ||
+                source.ShowWhen != null || source.Kind is not ("checkbox" or "choice") ||
+                !(source.Kind == "checkbox" ? rule.Value is "true" or "false" : source.Options!.Contains(rule.Value)))
+                throw new ProjectValidationException(field.Id,
+                    $"Check the visibility rule for {field.Label}. Choose an always-visible checkbox or choice and a valid value.");
+        }
+
         var remaining = new HashSet<string>(fields.Keys, StringComparer.Ordinal);
         for (int i = 0; i < project.Rows.Length; i++)
         {
@@ -38,6 +51,10 @@ public static class ProjectValidation
             foreach (string id in row)
                 if (!remaining.Remove(id))
                     throw new ProjectValidationException($"$.rows[{i}]", "Unknown or repeated field.");
+            if (row.All(id => fields[id].Wide))
+                throw new ProjectValidationException($"$.rows[{i}]", "Only one control in a pair can be wider.");
+            if (row.Length == 2 && fields[row[0]].Section != fields[row[1]].Section)
+                throw new ProjectValidationException($"$.rows[{i}]", "Paired controls must share a section.");
         }
         if (remaining.Count > 0)
             throw new ProjectValidationException(remaining.First(), "Field is missing from the layout.");

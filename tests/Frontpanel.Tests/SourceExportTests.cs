@@ -1,3 +1,6 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using System.Diagnostics;
 using System.Xml.Linq;
 using Frontpanel.Core;
@@ -123,13 +126,34 @@ public sealed class SourceExportTests
     {
         const string literal = "\"\u0026 {Binding Name} $(Property) ../escape __CASES__";
         var project = ProjectJson.Read(ProjectTests.Tags);
-        project = project with { Arguments = [.. project.Arguments, new Argument.Literal(literal)] };
+        project = project with
+        {
+            Arguments = [.. project.Arguments, new Argument.Literal(literal)],
+            Fields = [project.Fields[0] with { Section = literal, Wide = true, ShowWhen = new("fast", "true") },
+                project.Fields[1] with { Section = literal }]
+        };
         await SourceExporter.ExportAsync(ProjectEmitter.Emit(project), Target, default);
         await RunExportedTests();
         await Verify(Target, ["--tag", "B", "--tag", "B", "--mode", "fast", literal], "Tag", model =>
         {
             Set(model, 1, "B");
             Set(model, 2, true);
+        }, window =>
+        {
+            var tag = window.FindControl<TextBox>("Input1")!;
+            var fast = window.FindControl<CheckBox>("Input2")!;
+            var header = window.GetVisualDescendants().OfType<Button>().Single(b => Equals(ToolTip.GetTip(b), literal));
+            Assert.IsFalse(tag.IsEffectivelyVisible);
+            fast.IsChecked = true;
+            window.UpdateLayout();
+            Assert.IsTrue(tag.IsEffectivelyVisible);
+            Assert.IsTrue(tag.Bounds.Width > fast.Bounds.Width);
+            header.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.IsFalse(fast.IsEffectivelyVisible);
+            header.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.IsTrue(fast.IsEffectivelyVisible);
+            fast.IsChecked = false;
+            Assert.IsFalse(tag.IsEffectivelyVisible);
         });
     }
 

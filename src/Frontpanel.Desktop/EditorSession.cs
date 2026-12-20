@@ -156,7 +156,10 @@ public sealed class EditorSession : RunSource
         }
         var args = Design.Arguments.ToArray();
         var values = new Dictionary<string, string>(current.Values);
-        var previousKind = id == null ? null : Design.Fields.Single(f => f.Id == id).Kind;
+        var previous = id == null ? null : Design.Fields.Single(f => f.Id == id);
+        var previousKind = previous?.Kind;
+        if (previous != null)
+            field = field with { Section = previous.Section, Wide = previous.Wide, ShowWhen = previous.ShowWhen };
         if (id != null && previousKind != field.Kind &&
             (IsShared(id) || args[argumentIndex] is Argument.Conditional { Tokens.Length: > 1 }))
             throw new FormatException("Unbind shared or grouped arguments before changing the control type.");
@@ -193,11 +196,19 @@ public sealed class EditorSession : RunSource
         Commit(current with { Project = KeepFields(Design with { Arguments = args }, values), Values = values });
     }
 
-    private static Project KeepFields(Project project, Dictionary<string, string> values) => project with
+    private static Project KeepFields(Project project, Dictionary<string, string> values)
     {
-        Fields = project.Fields.Where(f => values.ContainsKey(f.Id)).ToArray(),
-        Rows = project.Rows.Select(r => r.Where(values.ContainsKey).ToArray()).Where(r => r.Length != 0).ToArray()
-    };
+        var rows = project.Rows.Select(r => r.Where(values.ContainsKey).ToArray()).Where(r => r.Length != 0).ToArray();
+        var fields = project.Fields.Where(f => values.ContainsKey(f.Id))
+            .Select(f => f.ShowWhen is { } rule && !values.ContainsKey(rule.Field) ? f with { ShowWhen = null } : f);
+        return project with { Fields = ClearSingleWidths(rows, fields), Rows = rows };
+    }
+
+    private static Field[] ClearSingleWidths(string[][] rows, IEnumerable<Field> fields)
+    {
+        var singles = rows.Where(r => r.Length == 1).Select(r => r[0]).ToHashSet();
+        return fields.Select(f => f.Wide && singles.Contains(f.Id) ? f with { Wide = false } : f).ToArray();
+    }
 
     public void SetValue(string fieldId, string value, object? edit = null)
     {
@@ -316,6 +327,34 @@ public sealed class EditorSession : RunSource
         Commit(new(project, values, command.Tool));
     }
 
+    // The section spans an inclusive range. Width applies only to the selected pair, and -1 means equal.
+    public void SetLayout(string id, int first, int last, string? section, int wideColumn, VisibilityRule? rule)
+    {
+        var rows = Design.Rows;
+        int index = Array.FindIndex(rows, row => row.Contains(id));
+        if (index < 0) throw new ArgumentException("Unknown field.", nameof(id));
+        if (first < 0 || index < first) throw new ArgumentOutOfRangeException(nameof(first));
+        if (last >= rows.Length || index > last) throw new ArgumentOutOfRangeException(nameof(last));
+        if (wideColumn is < -1 or > 1 || (rows[index].Length == 1 && wideColumn != -1))
+            throw new ArgumentOutOfRangeException(nameof(wideColumn));
+
+        var members = rows[first..(last + 1)].SelectMany(row => row).ToHashSet();
+        var title = string.IsNullOrWhiteSpace(section) ? null : section.Trim();
+        var fields = Design.Fields.Select(field =>
+        {
+            if (!members.Contains(field.Id)) return field;
+            int column = Array.IndexOf(rows[index], field.Id);
+            return field with
+            {
+                Section = title,
+                Wide = column < 0 || rows[index].Length == 1 ? field.Wide : column == wideColumn,
+                ShowWhen = field.Id == id ? rule : field.ShowWhen
+            };
+        }).ToArray();
+        if (!fields.SequenceEqual(Design.Fields))
+            Commit(current with { Project = Design with { Fields = fields } });
+    }
+
     // Row is an index in the original layout. Column zero inserts before it, one joins it.
     public void Move(string fieldId, int row, int column)
     {
@@ -327,7 +366,14 @@ public sealed class EditorSession : RunSource
         rows[source] = rows[source].Where(id => id != fieldId).ToArray();
         if (column == 1) rows[row] = [rows[row][0], fieldId];
         else rows.Insert(row, [fieldId]);
-        SetRows(rows.Where(r => r.Length > 0).ToArray());
+        var fields = Design.Fields;
+        if (column == 1)
+        {
+            var section = fields.Single(f => f.Id == rows[row][0]).Section;
+            fields = fields.Select(f => f.Id == fieldId ? f with { Section = section } : f).ToArray();
+        }
+        var result = rows.Where(r => r.Length > 0).ToArray();
+        SetRows(result, ClearSingleWidths(result, fields));
     }
 
     public void Shift(string id, int step)
@@ -336,14 +382,19 @@ public sealed class EditorSession : RunSource
         int index = order.IndexOf(id);
         if (index + step < 0 || index + step >= order.Count) return;
         var other = order[index + step];
-        SetRows(Design.Rows.Select(r => r.Select(x => x == id ? other : x == other ? id : x).ToArray()).ToArray());
+        // Swapping controls keeps the section and width of each layout slot.
+        var left = Design.Fields.Single(f => f.Id == id);
+        var right = Design.Fields.Single(f => f.Id == other);
+        var fields = Design.Fields.Select(f => f.Id == id ? f with { Section = right.Section, Wide = right.Wide }
+            : f.Id == other ? f with { Section = left.Section, Wide = left.Wide } : f).ToArray();
+        SetRows(Design.Rows.Select(r => r.Select(x => x == id ? other : x == other ? id : x).ToArray()).ToArray(), fields);
     }
 
-    private void SetRows(string[][] rows)
+    private void SetRows(string[][] rows, Field[] fields)
     {
         if (Design.Rows.Length == rows.Length && Design.Rows.Zip(rows).All(pair => pair.First.SequenceEqual(pair.Second)))
             return;
-        Commit(current with { Project = Design with { Rows = rows } });
+        Commit(current with { Project = Design with { Rows = rows, Fields = fields } });
     }
 
     private void Commit(Revision next, object? edit = null)

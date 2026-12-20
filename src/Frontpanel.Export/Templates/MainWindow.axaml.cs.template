@@ -15,12 +15,16 @@ public sealed partial class MainWindow : Window
 {
     private readonly FormViewModel model = new();
     private readonly Dictionary<string, TextBox> files = new();
+    private readonly FormLayout layout;
     private bool closeAfterRun;
 
     public MainWindow()
     {
         InitializeComponent();
-        Height = Math.Clamp(182 + model.Design.Rows.Length * 80, 360, 780);
+        layout = new FormLayout(Form, model, designer: false);
+        // Include the heading, divider and their stack spacing when sizing the initial window.
+        int extra = Form.Children.OfType<Button>().Count() * 54 + Form.Children.OfType<Separator>().Count() * 26;
+        Height = Math.Clamp(182 + model.Design.Rows.Length * 80 + extra, 360, 780);
         Title = Heading.Text = model.Design.Name;
         ToolName.Text = model.Tool;
         ToolTip.SetTip(Heading, Title);
@@ -42,6 +46,7 @@ public sealed partial class MainWindow : Window
         Execution.InvalidFile += id =>
         {
             if (!files.TryGetValue(id, out var input)) return;
+            layout.Reveal(id);
             input.Focus();
             input.BringIntoView();
         };
@@ -57,24 +62,14 @@ public sealed partial class MainWindow : Window
             Execution.Stop();
         };
 __WIRE__
-        SizeChanged += (_, e) => ArrangeRows(e.NewSize.Width >= 600);
-        ArrangeRows(Width >= 600);
+        SizeChanged += (_, e) => layout.Resize(e.NewSize.Width);
+        layout.Resize(Width);
         Refresh();
-    }
-
-    private void ArrangeRows(bool wide)
-    {
-        foreach (var row in Form.Children.OfType<Grid>())
-        {
-            row.ColumnDefinitions = new ColumnDefinitions(wide ? "*,*" : "*");
-            row.RowDefinitions = new RowDefinitions(wide ? "Auto" : "Auto,Auto");
-            Grid.SetColumn(row.Children[1], wide ? 1 : 0);
-            Grid.SetRow(row.Children[1], wide ? 0 : 1);
-        }
     }
 
     private void Refresh()
     {
+        layout.Refresh();
         model.UpdatePreview();
         Review.IsEnabled = model.Preview != null;
         ToolTip.SetTip(Review, model.InputError ?? "Review and copy the full command");

@@ -35,7 +35,8 @@ internal static class GeneratedAppChecks
         Assert.AreEqual(0, build.ExitCode, string.Join("\n", await log));
     }
 
-    internal static async Task Verify(string target, string[] expected, string label, Action<object> configure)
+    internal static async Task Verify(string target, string[] expected, string label, Action<object> configure,
+        Action<Window>? inspect = null)
     {
         var context = new AssemblyLoadContext(null, isCollectible: true);
         try
@@ -65,6 +66,7 @@ internal static class GeneratedAppChecks
                     Assert.AreEqual(window.ActualThemeVariant, run.ActualThemeVariant, "Run controls must follow the app theme.");
                     Assert.IsTrue(window.GetVisualDescendants().OfType<TextBlock>().Any(b => b.Text == label));
                     Assert.IsNotNull(window.Icon);
+                    inspect?.Invoke(window);
                     if (window.Title == "Video Compressor")
                     {
                         if (label == "Quality (CRF)")

@@ -212,10 +212,21 @@ public sealed partial class MainWindow : Window
         FieldCount.Text = Project.Fields.Length.ToString(CultureInfo.InvariantCulture);
         Layers.Children.Clear();
         if (Project.Fields.Length == 0) Layers.Children.Add(Note("Choose an argument to add a field."));
+        string? section = null;
         foreach (var id in Project.Rows.SelectMany(row => row))
         {
             int index = editor.Position(id);
             var field = Project.Fields.Single(f => f.Id == id);
+            if (field.Section != null && field.Section != section)
+            {
+                var heading = Heading(field.Section);
+                heading.Margin = new Thickness(10, 10, 8, 4);
+                heading.TextTrimming = TextTrimming.CharacterEllipsis;
+                Layers.Children.Add(heading);
+            }
+            if (section != null && field.Section == null)
+                Layers.Children.Add(new Separator { Opacity = 0.45 });
+            section = field.Section;
             var label = new TextBlock { Text = field.Label, FontWeight = FontWeight.Medium, TextTrimming = TextTrimming.CharacterEllipsis };
             var key = new TextBlock { Text = index < 0 ? "Unused" : Flag(index), FontFamily = "Consolas", FontSize = 13,
                 VerticalAlignment = VerticalAlignment.Center, MaxWidth = 72, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(6, 0, 0, 0) };
@@ -505,7 +516,7 @@ public sealed partial class MainWindow : Window
         }
         controls.Add(apply);
         controls.Add(new Separator());
-        controls.Add(Heading("Layout"));
+        controls.Add(ActionButton("Layout and visibility…", () => ShowLayout(id)));
         var earlier = ActionButton("Earlier", () => { editor.Shift(id, -1); AfterMove(id); });
         var later = ActionButton("Later", () => { editor.Shift(id, 1); AfterMove(id); });
         var rows = Project.Rows;

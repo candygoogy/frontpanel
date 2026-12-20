@@ -30,7 +30,7 @@ internal sealed class FormPreview : StackPanel
     private readonly bool preview;
     private readonly Dictionary<string, Border> boxes = new();
     private readonly Dictionary<string, Control> inputs = new();
-    private readonly List<Grid> pairs = new();
+    private readonly FormLayout layout;
     private string? selected;
     private (int Row, int Column)? target;
     private Border? guide;
@@ -54,7 +54,6 @@ internal sealed class FormPreview : StackPanel
             var row = new Grid { ColumnSpacing = 6, RowSpacing = 2 };
             foreach (var id in rows[i])
                 row.Children.Add(CreateBox(session.Design.Fields.Single(f => f.Id == id), accent));
-            if (rows[i].Length == 2) pairs.Add(row);
             body.Children.Add(row);
         }
         if (rows.Length == 0)
@@ -63,26 +62,13 @@ internal sealed class FormPreview : StackPanel
                 Text = preview ? "No fields yet." : "Select an argument above to turn it into a form field.",
                 Margin = new Thickness(16, 24), TextWrapping = TextWrapping.Wrap, Classes = { "note" }
             });
-        ArrangePairs(false);
+        layout = new FormLayout(body, session, !preview);
         SizeChanged += (_, e) =>
         {
-            if ((e.NewSize.Width >= 600) == (e.PreviousSize.Width >= 600)) return;
-            ArrangePairs(e.NewSize.Width >= 600);
-            if (!preview && pairs.Count > 0)
+            if (layout.Resize(e.NewSize.Width) && !preview && rows.Any(row => row.Length == 2))
                 Dispatcher.UIThread.Post(RevealSelection, DispatcherPriority.Loaded);
         };
         AddHandler(KeyDownEvent, OnMoveKey, RoutingStrategies.Tunnel);
-    }
-
-    private void ArrangePairs(bool wide)
-    {
-        foreach (var pair in pairs)
-        {
-            pair.ColumnDefinitions = new ColumnDefinitions(wide ? "*,*" : "*");
-            pair.RowDefinitions = new RowDefinitions(wide ? "Auto" : "Auto,Auto");
-            Grid.SetRow(pair.Children[1], wide ? 0 : 1);
-            Grid.SetColumn(pair.Children[1], wide ? 1 : 0);
-        }
     }
 
     public void RevealSelection()
@@ -94,6 +80,7 @@ internal sealed class FormPreview : StackPanel
     {
         if (inputs.TryGetValue(id, out var input))
         {
+            layout.Reveal(id);
             input.Focus();
             boxes[id].BringIntoView();
         }
@@ -145,6 +132,15 @@ internal sealed class FormPreview : StackPanel
         var content = new StackPanel { Spacing = 5, Margin = new Thickness(11, 7) };
         content.Children.Add(title);
         content.Children.Add(CreateInput(field, accent));
+        if (!preview && field.ShowWhen is { } rule)
+        {
+            var source = session.Design.Fields.Single(f => f.Id == rule.Field);
+            var match = source.Kind == "checkbox" ? (rule.Value == "true" ? "checked" : "unchecked") : rule.Value;
+            var hint = new TextBlock { Text = $"When {source.Label} = {match}", Classes = { "note" },
+                TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
+            ToolTip.SetTip(hint, hint.Text);
+            content.Children.Add(hint);
+        }
         AutomationProperties.SetName(inputs[id], field.Label);
         var box = new Border
         {
@@ -169,6 +165,7 @@ internal sealed class FormPreview : StackPanel
     private void Change(string id, string value, object? edit = null)
     {
         session.SetValue(id, value, edit);
+        if (preview) layout.Refresh();
         ValuesChanged?.Invoke();
     }
 

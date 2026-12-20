@@ -20,7 +20,15 @@ public abstract record Argument
 
 public sealed record Field(string Id, string Kind, string Label, int? Min = null, int? Max = null,
     string[]? Options = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] JsonElement Default = default);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] JsonElement Default = default)
+{
+    public string? Section { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Wide { get; init; }
+    public VisibilityRule? ShowWhen { get; init; }
+}
+
+public sealed record VisibilityRule(string Field, string Value);
 
 public sealed class ProjectValidationException(string location, string message, Exception? inner = null)
     : FormatException($"{location}: {message}", inner)
