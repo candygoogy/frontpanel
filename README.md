@@ -2,17 +2,16 @@
 
 Turn a Windows command into a desktop form. Choose which arguments people can change, then export a Windows x64 app or an editable C# project.
 
-**Pre-release · Windows x64.** The current builds are unsigned. The instructions below run Studio from source.
+**0.24.0 beta · Windows x64** · [Release notes](https://github.com/candygoogy/frontpanel/releases/tag/v0.24.0) · [SHA-256 checksums](https://github.com/candygoogy/frontpanel/releases/download/v0.24.0/SHA256SUMS.txt)
+
+[![Download the Windows x64 installer](.github/images/installer.svg)](https://github.com/candygoogy/frontpanel/releases/download/v0.24.0/Frontpanel-Studio-0.24.0-win-x64-setup.exe)
+[![Download the portable Windows x64 ZIP](.github/images/portable.svg)](https://github.com/candygoogy/frontpanel/releases/download/v0.24.0/Frontpanel-Studio-0.24.0-win-x64-portable.zip)
+
+Both downloads are unsigned and include the .NET runtime. Run the installer for a Start menu shortcut, or extract the entire portable ZIP and open `Frontpanel Studio.exe`.
 
 ![Video Compressor in Studio. The selected Quality slider maps to -crf 23 in the FFmpeg command. Its range and default value are editable in the inspector.](.github/images/designer.png)
 
 ## Try the Video Compressor example
-
-Install the stable [.NET 10 SDK for Windows x64](https://dotnet.microsoft.com/download/dotnet/10.0). From the repository root, run the following command in PowerShell. The first build downloads packages from NuGet.
-
-```powershell
-dotnet run --project src/Frontpanel.Desktop/Frontpanel.Desktop.csproj -c Release
-```
 
 Select **Open example**. Studio opens [Video Compressor](samples/video-compressor.frontpanel.json) with five controls for this command.
 
@@ -38,6 +37,14 @@ Save a design with **Ctrl+S** to keep editing it in Studio. You can also use **E
 | **Source project** | An independent Avalonia project with tests and a build guide. | Export works offline. Building the project requires the .NET 10 SDK and its NuGet packages. |
 
 Neither export bundles the command-line tool. The app asks the recipient to locate it on their PC. Changes to exported source stay separate from the Studio design.
+
+## Run from source
+
+Install the stable [.NET 10 SDK for Windows x64](https://dotnet.microsoft.com/download/dotnet/10.0). From the repository root, run the following command in PowerShell. The first build downloads packages from NuGet.
+
+```powershell
+dotnet run --project src/Frontpanel.Desktop/Frontpanel.Desktop.csproj -c Release
+```
 
 ## License
 
