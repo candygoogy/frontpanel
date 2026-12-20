@@ -92,6 +92,13 @@ internal static class GeneratedAppChecks
         window.Width = window.MinWidth;
         window.Height = window.MinHeight;
         window.UpdateLayout();
+        var queue = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "QueueButton");
+        queue.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var jobs = window.OwnedWindows.Single();
+        jobs.UpdateLayout();
+        Assert.IsFalse(jobs.FindControl<Button>("RunQueue")!.IsEnabled);
+        Assert.IsFalse(jobs.FindControl<Button>("AddFiles")!.IsEnabled);
+        jobs.Close();
         var review = window.FindControl<Button>("Review")!;
         Assert.IsFalse(review.IsEnabled);
         window.FindControl<TextBox>("Input1")!.Text = expected[1];

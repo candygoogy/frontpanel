@@ -1329,4 +1329,70 @@ public sealed class NativeEditorTests
         Layout(window);
         Assert.IsFalse(All<ComboBox>(window).Any(b => b.PlaceholderText == "Choose a preset"));
     });
+
+    [TestMethod]
+    public Task JobQueueAddsFilesRunsAndRecoversAfterOutputConflict() => InStudio(_ =>
+    {
+        Directory.CreateDirectory(Profile);
+        var first = Path.Combine(Profile, "First shot.mp4");
+        var second = Path.Combine(Profile, "Second shot.mp4");
+        File.WriteAllText(first, "one");
+        File.WriteAllText(second, "two");
+        var editor = new EditorSession();
+        editor.LoadExample();
+        var tools = new ToolSelection(Path.Combine(Profile, "probe.json"));
+        tools.Select(editor.Tool, ProcessRunnerTests.ProbePath);
+        var panel = new RunPanel();
+        panel.Connect(editor, tools);
+        panel.Refresh();
+        var owner = new Window { Width = 480, Height = 360, Content = panel };
+        try
+        {
+            owner.Show();
+            Layout(owner);
+            var open = panel.FindControl<Button>("QueueButton")!;
+            Assert.IsTrue(Center(panel.FindControl<Button>("RunButton")!, owner).X < owner.Width - 38);
+            Click(owner, open);
+            var dialog = (QueueWindow)owner.OwnedWindows.Single();
+            Layout(dialog);
+            dialog.PickInputs = () => Task.FromResult(new[] { first, second });
+            Click(dialog, Find<Button>(dialog, "AddFiles"));
+            var setup = dialog.OwnedWindows.Single();
+            Answer(setup, "Add to queue");
+            Layout(dialog);
+            var summary = Find<TextBlock>(dialog, "Summary");
+            Assert.Contains("2 pending", summary.Text!);
+            Assert.IsTrue(Find<SelectableTextBlock>(dialog, "CommandText").IsVisible);
+            var collision = Path.Combine(Profile, "First shot-out.mp4");
+            File.WriteAllText(collision, "reserved");
+            Click(dialog, Find<Button>(dialog, "RunQueue"));
+            Until(dialog, () => !panel.IsRunning);
+            Assert.Contains("1 succeeded", summary.Text!);
+            Assert.Contains("1 to review", summary.Text!);
+            Click(dialog, Find<StackPanel>(dialog, "Rows").Children.OfType<Button>().First());
+            var log = Find<SelectableTextBlock>(dialog, "Log");
+            Assert.IsTrue(log.IsVisible);
+            Assert.Contains("already exists", log.Text!);
+            Click(dialog, Find<Button>(dialog, "CommandView"));
+            Assert.IsFalse(log.IsVisible);
+            Click(dialog, Find<Button>(dialog, "OutputView"));
+            Assert.IsTrue(log.IsVisible);
+            Click(dialog, Find<Button>(dialog, "Retry"));
+            Assert.Contains("First shot-out (2).mp4", Find<SelectableTextBlock>(dialog, "CommandText").Text!);
+            Click(dialog, Find<Button>(dialog, "RunQueue"));
+            Until(dialog, () => !panel.IsRunning);
+            Assert.Contains("2 succeeded", summary.Text!);
+            Assert.AreEqual("reserved", File.ReadAllText(collision));
+            Click(dialog, Find<Button>(dialog, "Dismiss"));
+            Layout(owner);
+            Assert.AreEqual("Queue (2)", open.Content);
+            Click(owner, open);
+            var reopened = owner.OwnedWindows.Single();
+            Layout(reopened);
+            Click(reopened, Find<Button>(reopened, "ClearDone"));
+            Assert.IsTrue(Find<StackPanel>(reopened, "Empty").IsVisible);
+            reopened.Close();
+        }
+        finally { owner.Close(); }
+    });
 }

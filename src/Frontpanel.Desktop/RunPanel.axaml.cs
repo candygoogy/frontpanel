@@ -16,6 +16,7 @@ public sealed partial class RunPanel : UserControl
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly Stopwatch clock = new();
     private RunSession runs = null!;
+    private JobQueue queue = null!;
     private ToolSelection tools = null!;
     private RunSource editor = null!;
     private int generation;
@@ -26,7 +27,7 @@ public sealed partial class RunPanel : UserControl
     private const int DisplayLimit = 16_384;
     public event Action<bool>? RunningChanged;
     public event Action<string>? InvalidFile;
-    public bool IsRunning => runs.IsRunning;
+    public bool IsRunning => runs.IsRunning || queue.Running;
     public string? Executable => runs.Executable;
     private bool standalone;
 
@@ -38,12 +39,19 @@ public sealed partial class RunPanel : UserControl
             bool compact = e.NewSize.Width < 620;
             Grid.SetRow(CommandScroll, compact ? 1 : 0);
             Grid.SetColumn(CommandScroll, compact ? 0 : 1);
-            Grid.SetColumnSpan(CommandScroll, compact ? 4 : 1);
+            Grid.SetColumnSpan(CommandScroll, compact ? 5 : 1);
             CommandScroll.Margin = compact ? new Thickness(0, 7, 0, 0) : default;
             CommandScroll.MaxHeight = Resolved.LineHeight * (compact ? 2 : 3);
             Drawer.Height = compact ? 132 : 174;
         };
         ChooseTool.Click += (_, _) => SelectTool();
+        QueueButton.Click += async (_, _) =>
+        {
+            if (IsRunning || TopLevel.GetTopLevel(this) is not Window owner) return;
+            var dialog = new QueueWindow();
+            await dialog.ShowFor(owner, queue, editor, running => RunningChanged?.Invoke(running));
+            Refresh();
+        };
         RunButton.Click += (_, _) => Start();
         StopButton.Click += (_, _) => Stop();
         ToggleOutput.Click += (_, _) => ShowOutput(!Drawer.IsVisible);
@@ -71,6 +79,7 @@ public sealed partial class RunPanel : UserControl
         editor = session;
         tools = selection;
         runs = new RunSession(session, selection);
+        queue = new JobQueue(editor, runs);
         editor.ToolChanged += _ => ResetOutput();
     }
 
@@ -92,6 +101,8 @@ public sealed partial class RunPanel : UserControl
         }
         else Resolved.Text = command ?? path ?? $"Choose a trusted executable for {editor.Design.Tool}.";
         ToolTip.SetTip(Resolved, command ?? Resolved.Text);
+        QueueButton.Content = queue.Jobs.Count == 0 ? "Queue" : $"Queue ({queue.Jobs.Count})";
+        QueueButton.IsEnabled = !IsRunning;
         RunButton.IsEnabled = path != null && editor.Preview != null && editor.CanUseDesign && !IsRunning;
     }
 
@@ -214,6 +225,7 @@ public sealed partial class RunPanel : UserControl
     public void Stop()
     {
         if (!IsRunning) return;
+        if (queue.Running) { queue.Stop(); return; }
         SetOutcome("Stopping…");
         if (standalone) Resolved.Text = "Stopping…";
         StopButton.IsEnabled = false;
@@ -227,7 +239,7 @@ public sealed partial class RunPanel : UserControl
         int run = generation;
         StopButton.IsEnabled = true;
         StopButton.IsVisible = Busy.IsVisible = true;
-        RunButton.IsVisible = ChooseTool.IsEnabled = false;
+        QueueButton.IsEnabled = RunButton.IsVisible = ChooseTool.IsEnabled = false;
         EmptyOutput.Text = "Waiting for output…";
         SetOutcome("Running");
         if (standalone) Resolved.Text = "Running…";

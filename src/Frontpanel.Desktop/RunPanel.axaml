@@ -87,7 +87,7 @@
       </Grid>
     </Border>
     <Border BorderBrush="{DynamicResource PanelLine}" BorderThickness="0,1,0,0" Padding="16,8">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="7">
         <Button x:Name="ChooseTool" ToolTip.Tip="Select a trusted local executable">
           <StackPanel Orientation="Horizontal" Spacing="7">
             <Path Data="M1 15V3H7L9 6H15V8 M3 8H17L15 15H1Z"/>
@@ -97,13 +97,14 @@
         <ScrollViewer Grid.Column="1" x:Name="CommandScroll" VerticalAlignment="Center" HorizontalScrollBarVisibility="Disabled">
           <SelectableTextBlock x:Name="Resolved" FontSize="13" LineHeight="17" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
         </ScrollViewer>
-        <Button Grid.Column="2" x:Name="ToggleOutput" Classes="flat" Width="94">
+        <Button Grid.Column="2" x:Name="QueueButton" Classes="flat" Content="Queue" ToolTip.Tip="Queue jobs or process multiple files" AutomationProperties.Name="Job queue"/>
+        <Button Grid.Column="3" x:Name="ToggleOutput" Classes="flat" Width="94">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <TextBlock Text="Output" VerticalAlignment="Center"/>
             <Path x:Name="Chevron" Data="M4 11L9 6L14 11"/>
           </StackPanel>
         </Button>
-        <Grid Grid.Column="3" Width="90">
+        <Grid Grid.Column="4" Width="90">
           <Button x:Name="RunButton" Classes="primary" HorizontalAlignment="Stretch" AutomationProperties.Name="Run">
             <StackPanel Orientation="Horizontal" Spacing="5">
               <Path Data="M5 3L15 9L5 15Z" Stroke="{DynamicResource OnAccent}" Fill="{DynamicResource OnAccent}"/>
