@@ -53,7 +53,11 @@ public sealed partial class MainWindow
         doc.Recovery.StatusChanged += () =>
         {
             if (active == doc) UpdateCaption();
-            if (doc.Recovery.Error != null) Report($"{doc.Caption} · {doc.Recovery.Error}");
+            if (doc.Recovery.Error != null)
+            {
+                lastProblem = Problem.Recovery;
+                Report($"{doc.Caption} · {doc.Recovery.Error} Press F1 to retry.");
+            }
         };
         doc.Execution.Connect(session, tools);
         doc.Execution.InvalidFile += id => form.FocusField(id);

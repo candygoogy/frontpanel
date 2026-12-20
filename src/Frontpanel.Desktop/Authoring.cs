@@ -19,9 +19,17 @@ public sealed partial class MainWindow
             local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Frontpanel");
         Start.Configure(local);
         ConfigureDocuments(local);
-        var sdk = new ToolSelection(Path.Combine(local, "sdk.json"));
-        ExportButton.Click += async (_, _) => await new ExportDialog().ShowFor(this, Project, sdk);
+        sdk = new ToolSelection(Path.Combine(local, "sdk.json"));
+        ExportButton.Click += async (_, _) =>
+        {
+            var dialog = new ExportDialog();
+            dialog.ExportFailed += () => lastProblem = Problem.Export;
+            await dialog.ShowFor(this, Project, sdk);
+        };
         library = new StudioLibrary(local);
+        Start.DiagnosticsButton.Click += (_, _) => ShowDiagnostics();
+        DiagnosticsMenu.Click += (_, _) => ShowDiagnostics();
+        SaveCopy.Click += (_, _) => SaveDesign(saveAs: true, copyOnly: true);
         Start.LibraryButton.Click += (_, _) => ShowLibrary();
         LibraryMenu.Click += (_, _) => ShowLibrary();
         TemplateMenu.Click += async (_, _) => await SaveTemplate(this, Project);

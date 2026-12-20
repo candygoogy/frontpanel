@@ -28,8 +28,9 @@ public sealed partial class MainWindow
     private string DesignPath(string path)
     {
         var full = Path.GetFullPath(path);
-        if (string.Equals(full, library.FileName, StringComparison.OrdinalIgnoreCase))
-            throw new IOException("This file stores the project library. Choose another file.");
+        if (string.Equals(Path.GetDirectoryName(full), Path.GetDirectoryName(library.FileName), StringComparison.OrdinalIgnoreCase)
+            && Path.GetFileName(full).ToLowerInvariant() is "library.json" or "sdk.json" or "executable.json" or "recent.json")
+            throw new IOException("This file stores Studio settings. Choose another file.");
         if (string.Equals(Path.GetDirectoryName(full), recoveryFolder, StringComparison.OrdinalIgnoreCase))
             throw new IOException("Use Restore for recovery copies and save designs outside the recovery folder.");
         return full;
@@ -61,6 +62,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (FileError(ex))
         {
+            lastProblem = Problem.Open;
             Report(ex is FileNotFoundException or DirectoryNotFoundException
                 ? "Design not found. Use Open design to locate the file."
                 : "Could not open this design. Choose a valid Frontpanel JSON file. " + ex.Message);
@@ -68,11 +70,11 @@ public sealed partial class MainWindow
         finally { SetBusy(false); }
     }
 
-    private async void SaveDesign(bool saveAs = false)
+    private async void SaveDesign(bool saveAs = false, bool copyOnly = false)
     {
         if (busy || !Toolbar.IsEnabled || active == null) return;
         SetBusy(true);
-        try { await SaveAsync(active, saveAs); }
+        try { await SaveAsync(active, saveAs, copyOnly); }
         finally { SetBusy(false); }
     }
 
@@ -88,28 +90,40 @@ public sealed partial class MainWindow
         return file?.TryGetLocalPath();
     }
 
-    private async Task<bool> SaveAsync(StudioDocument doc, bool saveAs)
+    private async Task<bool> SaveAsync(StudioDocument doc, bool saveAs, bool copyOnly = false)
     {
+        bool Failed(string message, Problem issue = Problem.Save)
+        {
+            lastProblem = issue;
+            Report(message);
+            SaveCopy.IsVisible = active == doc;
+            return false;
+        }
+
         try
         {
             string? path = doc.FileName;
             if (saveAs || path == null)
             {
-                string? chosen = await PickSavePath(path == null ? "design.frontpanel.json" : doc.Caption);
+                var suggestion = path == null ? "design.frontpanel.json" : doc.Caption;
+                if (copyOnly)
+                {
+                    const string extension = ".frontpanel.json";
+                    var stem = suggestion.EndsWith(extension, StringComparison.OrdinalIgnoreCase)
+                        ? suggestion[..^extension.Length] : Path.GetFileNameWithoutExtension(suggestion);
+                    suggestion = $"{stem} copy{extension}";
+                }
+                string? chosen = await PickSavePath(suggestion);
                 if (chosen == null) return false;
                 path = DesignPath(chosen);
                 if (FindOpen(path) is { } other && other != doc)
-                {
-                    Report("That file is open in another tab. Choose a different name with Save as.");
-                    return false;
-                }
+                    return Failed("That file is open in another tab. Choose a different name.");
+                if (copyOnly && (Path.Exists(path) || path.Equals(doc.FileName, StringComparison.OrdinalIgnoreCase)))
+                    return Failed("Choose a new filename to keep both versions.");
             }
             else if (!File.Exists(path) || ProjectJson.Write(await ProjectStore.OpenAsync(path)) != doc.SavedJson)
-            {
-                Report("This file changed or moved outside Studio. Use Save as to keep your edits in a separate file.");
-                return false;
-            }
-            await ProjectStore.SaveAsync(path, doc.Editor.Design);
+                return Failed("This file changed or moved outside Studio. Save your edits in a separate file.", Problem.FileConflict);
+            await ProjectStore.SaveAsync(path, doc.Editor.Design, overwrite: !copyOnly);
             doc.Saved(path);
             Start.Remember(path);
             UpdateCaption();
@@ -118,8 +132,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (FileError(ex))
         {
-            Report("Could not save. Use Save as to choose another file. " + ex.Message);
-            return false;
+            return Failed("Could not save. " + ex.Message);
         }
     }
 

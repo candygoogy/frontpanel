@@ -51,6 +51,7 @@
                   <MenuItem x:Name="CloseTab" Header="Close tab" InputGesture="Ctrl+W"/>
                   <Separator/>
                   <MenuItem x:Name="JsonButton" Header="View design JSON…"/>
+                  <MenuItem x:Name="DiagnosticsMenu" Header="Diagnostics…" InputGesture="F1"/>
                 </MenuFlyout>
               </Button.Flyout>
             </Button>
@@ -199,9 +200,11 @@
         </Border>
       </Grid>
       <Border Grid.Row="3" Padding="18,6" BorderBrush="{DynamicResource PanelLine}" BorderThickness="0,1,0,0">
-        <Grid ColumnDefinitions="*,Auto">
+        <Grid ColumnDefinitions="*,Auto,Auto">
           <TextBlock x:Name="StatusLine" Classes="note" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-          <TextBlock Grid.Column="1" x:Name="DocumentName" MaxWidth="220" TextTrimming="CharacterEllipsis" Classes="note" FontSize="13" Margin="12,0,0,0"/>
+          <Button Grid.Column="1" x:Name="SaveCopy" Content="Save a copy…" IsVisible="False"
+                  MinHeight="26" Padding="10,2" Margin="8,0,0,0" ToolTip.Tip="Keep your edits in a new file"/>
+          <TextBlock Grid.Column="2" VerticalAlignment="Center" x:Name="DocumentName" MaxWidth="220" TextTrimming="CharacterEllipsis" Classes="note" FontSize="13" Margin="12,0,0,0"/>
         </Grid>
       </Border>
       <ContentControl Grid.Row="4" x:Name="ExecutionHost" HorizontalContentAlignment="Stretch"/>

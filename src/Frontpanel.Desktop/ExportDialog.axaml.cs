@@ -15,6 +15,7 @@ public sealed partial class ExportDialog : Window
     private string? suggestion;
     private CancellationTokenSource? search;
 
+    internal event Action? ExportFailed;
     private ToolSelection? sdkSelection;
     private string? sdkHost;
     internal Func<string?> DetectSdk { get; set; } = PublishingSdk.FindHost;
@@ -298,6 +299,7 @@ public sealed partial class ExportDialog : Window
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
             or System.ComponentModel.Win32Exception or FormatException or ArgumentException or NotSupportedException)
         {
+            ExportFailed?.Invoke();
             ShowStatus(ex.Message, true);
         }
         finally

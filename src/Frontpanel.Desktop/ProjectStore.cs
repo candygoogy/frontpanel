@@ -14,7 +14,7 @@ public static class ProjectStore
         return ProjectJson.Read(Utf8.GetString(bytes, start, bytes.Length - start));
     }
 
-    public static async Task SaveAsync(string path, Project project)
+    public static async Task SaveAsync(string path, Project project, bool overwrite = true)
     {
         var bytes = Utf8.GetBytes(ProjectJson.Write(project));
         var target = Path.GetFullPath(path);
@@ -24,7 +24,7 @@ public static class ProjectStore
         {
             await using (stream)
                 await stream.WriteAsync(bytes);
-            File.Move(temp, target, overwrite: true);
+            File.Move(temp, target, overwrite);
         }
         finally { File.Delete(temp); }
     }

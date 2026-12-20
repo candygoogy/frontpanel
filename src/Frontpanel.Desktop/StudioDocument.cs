@@ -82,6 +82,12 @@ internal sealed class RecoveryCopy(string path) : IDisposable
     // Serialize writes and skip intermediate edits while a previous write is still in flight.
     public void Update(Project? project) => pending = WriteAsync(pending, ++version, project);
 
+    public Task RetryAsync(Project? project)
+    {
+        Update(project);
+        return pending;
+    }
+
     private async Task WriteAsync(Task previous, int revision, Project? project)
     {
         await previous;

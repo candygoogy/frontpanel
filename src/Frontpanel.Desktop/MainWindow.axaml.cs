@@ -115,6 +115,12 @@ public sealed partial class MainWindow : Window
     private void Shortcut(object? sender, KeyEventArgs e)
     {
         if (busy || !Toolbar.IsEnabled) return;
+        if (e.Key == Key.F1 && e.KeyModifiers == KeyModifiers.None)
+        {
+            ShowDiagnostics();
+            e.Handled = true;
+            return;
+        }
         bool shift = e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift);
         if (!shift && e.KeyModifiers != KeyModifiers.Control) return;
         if (e.Key == Key.Tab && documents.Count != 0)
@@ -313,6 +319,7 @@ public sealed partial class MainWindow : Window
 
     private void ShowHint(string message, bool error = false)
     {
+        SaveCopy.IsVisible = false;
         StatusLine.Text = message;
         StatusLine.Classes.Set("error", error);
         ToolTip.SetTip(StatusLine, message);

@@ -166,6 +166,101 @@ public sealed class NativeEditorTests
     });
 
     [TestMethod]
+    public Task ProfileFilesCannotBeReplacedBySaveAs() => InStudio(window =>
+    {
+        Directory.CreateDirectory(Profile);
+        foreach (var name in new[] { "sdk.json", "executable.json", "recent.json", "library.json" })
+        {
+            var path = Path.Combine(Profile, name);
+            File.WriteAllText(path, "preserve");
+            window.PickSavePath = _ => Task.FromResult<string?>(path);
+            Press(window, PhysicalKey.S, RawInputModifiers.Control | RawInputModifiers.Shift);
+            Until(window, () => Find<Grid>(window, "Designer").IsEnabled);
+            Assert.AreEqual("preserve", File.ReadAllText(path), name);
+        }
+    });
+
+    [TestMethod]
+    public Task SaveCopyAfterConflictRequiresAnUnusedDestination() => InStudio(window =>
+    {
+        string path = Path.Combine(Profile, "original.json"), copy = Path.Combine(Profile, "edited.json");
+        var paths = new Queue<string?>([path, path, null, copy]);
+        window.PickSavePath = _ => Task.FromResult(paths.Dequeue());
+        void WaitForSave() => Until(window, () => Find<Grid>(window, "Designer").IsEnabled);
+        Press(window, PhysicalKey.S, RawInputModifiers.Control);
+        WaitForSave();
+        var original = File.ReadAllText(path);
+        Setting(window, "Quality (CRF)").Text = "Local edit";
+        File.Delete(path);
+        Press(window, PhysicalKey.S, RawInputModifiers.Control);
+        WaitForSave();
+        var action = Find<Button>(window, "SaveCopy");
+        Assert.IsTrue(action.IsVisible);
+        File.WriteAllText(path, original);
+        for (int i = 0; i < 3; i++)
+        {
+            Click(window, action);
+            WaitForSave();
+            Assert.AreEqual(original, File.ReadAllText(path));
+            Assert.AreEqual(i < 2, action.IsVisible);
+        }
+        Assert.Contains("Local edit", File.ReadAllText(copy));
+        Assert.IsFalse(window.Title!.StartsWith('*'));
+    });
+
+    [TestMethod]
+    public Task DiagnosticsOnStartShowsOnlyTheReportAndHandlesClipboardFailure() => InStudio(window =>
+    {
+        Directory.CreateDirectory(Profile);
+        File.WriteAllText(Path.Combine(Profile, "library.json"), "secret-invalid-library");
+        var start = Find<StartScreen>(window, "Start");
+        start.FindControl<TextBox>("CommandInput")!.Text = "tool --secret sensitive-text";
+        window.Width = window.MinWidth;
+        Layout(window);
+        Click(window, start.FindControl<Button>("DiagnosticsButton")!);
+        var dialog = window.OwnedWindows.Single();
+        dialog.Width = dialog.MinWidth;
+        Layout(dialog);
+        var report = All<TextBox>(dialog).Single();
+        Assert.Contains("Unavailable", report.Text!);
+        window.CopyReport = (_, _) => throw new InvalidOperationException();
+        Answer(dialog, "Copy report");
+        Assert.IsTrue(All<TextBlock>(dialog).Any(t => t.Text?.StartsWith("Clipboard unavailable") == true));
+        string? copied = null;
+        window.CopyReport = (_, value) => { copied = value; return Task.CompletedTask; };
+        Answer(dialog, "Copy report");
+        Assert.AreEqual(report.Text, copied);
+        Assert.IsFalse(copied!.Contains("secret") || copied.Contains(Profile));
+        Assert.AreEqual("secret-invalid-library", File.ReadAllText(Path.Combine(Profile, "library.json")));
+        Answer(dialog, "Close");
+    }, start: true);
+
+    [TestMethod]
+    public Task DiagnosticsCanRetryRecoveryWithoutSharingPrivateValues() => InStudio(window =>
+    {
+        Directory.CreateDirectory(Profile);
+        var blocked = Path.Combine(Profile, "Recovery");
+        File.WriteAllText(blocked, "keep");
+        var start = Find<StartScreen>(window, "Start");
+        start.FindControl<TextBox>("CommandInput")!.Text = "private-tool --secret secret-value";
+        Press(window, PhysicalKey.Enter, RawInputModifiers.Control);
+        Press(window, PhysicalKey.F1);
+        var dialog = window.OwnedWindows.Single();
+        Layout(dialog);
+        var report = All<TextBox>(dialog).Single();
+        Assert.Contains("Recovery", report.Text!);
+        Assert.Contains("Unavailable", report.Text!);
+        foreach (var value in new[] { Profile, "private-tool", "secret-value", "--secret" })
+            Assert.IsFalse(report.Text!.Contains(value));
+        File.Delete(blocked);
+        Answer(dialog, "Retry recovery");
+        Until(dialog, () => report.Text!.Contains("Recovery") && !report.Text.Contains("Unavailable"));
+        Assert.Contains("secret-value", File.ReadAllText(Directory.GetFiles(blocked, "*.json").Single()));
+        Answer(dialog, "Close");
+        Assert.AreEqual("Unsaved design", Find<TextBlock>(window, "DocumentName").Text);
+    }, start: true);
+
+    [TestMethod]
     public Task SaveAsAndDirectSaveRespectDiskChangesAndOtherTabs() => InStudio(window =>
     {
         string a = Path.Combine(Profile, "first.json"), b = Path.Combine(Profile, "second.json");
