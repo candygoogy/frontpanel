@@ -13,15 +13,15 @@ public sealed partial class MainWindow
     private static IReadOnlyDictionary<string, string> Icons => Export.ProjectEmitter.Icons;
     private static readonly FilePickerFileType DesignType = new("Frontpanel design") { Patterns = ["*.json"] };
     private Project? savedProject;
-    private string savedName = "Video Compressor example";
+    private string savedName = "";
     private bool closeAfterRun;
 
     private void ConfigureAuthoring()
     {
-        savedProject = Project;
         var local = Environment.GetEnvironmentVariable("FRONTPANEL_DATA_HOME");
         if (string.IsNullOrEmpty(local) || !Path.IsPathFullyQualified(local))
             local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Frontpanel");
+        Start.Configure(local);
         Execution.Connect(editor, new ToolSelection(Path.Combine(local, "executable.json")));
         Execution.RunningChanged += active =>
         {
@@ -45,7 +45,7 @@ public sealed partial class MainWindow
 
     private void SystemThemeChanged(object? sender, EventArgs e)
     {
-        if (Project.Theme == "system") RenderEditor();
+        if (!Start.IsVisible && Project.Theme == "system") RenderEditor();
     }
 
     private bool ApplyTheme()
@@ -72,12 +72,30 @@ public sealed partial class MainWindow
         var name = new TextBox { Text = Project.Name };
         var icon = new ComboBox { ItemsSource = Icons.Keys.Append(Project.Icon).Distinct().ToArray(), SelectedItem = Project.Icon };
         var theme = new ComboBox { ItemsSource = new[] { "system", "light", "dark" }, SelectedItem = Project.Theme };
+        var swatches = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 10 };
+        int pendingAccent = accent;
+        for (int i = 0; i < Colors.Length; i++)
+        {
+            int index = i;
+            var swatch = new Button { Background = Brush.Parse(Colors[i]), Foreground = Brushes.White,
+                Content = i == accent ? "✓" : "", Width = 27, Height = 27, MinHeight = 0, Padding = new Thickness(0) };
+            ToolTip.SetTip(swatch, Colors[i]);
+            Avalonia.Automation.AutomationProperties.SetName(swatch, Colors[i]);
+            swatch.Click += (_, _) =>
+            {
+                swatches.Children.OfType<Button>().ElementAt(pendingAccent).Content = "";
+                pendingAccent = index;
+                swatch.Content = "✓";
+            };
+            swatches.Children.Add(swatch);
+        }
         var message = Note("Theme applies to the form. Accent colour is local to this session.");
         var apply = ActionButton("Apply", () =>
         {
             try
             {
                 editor.SetAppearance(name.Text?.Trim() ?? "", (string)icon.SelectedItem!, (string)theme.SelectedItem!);
+                accent = pendingAccent;
                 RenderEditor();
                 dialog.Close();
             }
@@ -87,19 +105,20 @@ public sealed partial class MainWindow
         body.Children.Add(Heading("Appearance"));
         body.Children.Add(Labeled("Title", name));
         body.Children.Add(Pair(Labeled("Icon", icon), Labeled("Theme", theme)));
+        body.Children.Add(Labeled("Preview accent", swatches));
         body.Children.Add(message);
         body.Children.Add(Pair(ActionButton("Cancel", dialog.Close), apply));
         dialog.Opened += (_, _) => { name.Focus(); name.SelectAll(); };
         await dialog.ShowDialog(this);
     }
 
-    private async void ProjectFile(bool save)
+    private async void ProjectFile(bool save, string? recentPath = null)
     {
         if (!Toolbar.IsEnabled || !editor.CanUseDesign) return;
-        Toolbar.IsEnabled = CommandBar.IsEnabled = Workspace.IsEnabled = Execution.IsEnabled = false;
+        Start.IsEnabled = Toolbar.IsEnabled = CommandBar.IsEnabled = Workspace.IsEnabled = Execution.IsEnabled = false;
         try
         {
-            using var file = save
+            using var file = recentPath != null ? null : save
                 ? await StorageProvider.SaveFilePickerAsync(new()
                 {
                     Title = "Save portable design", SuggestedFileName = "design.frontpanel.json",
@@ -109,7 +128,7 @@ public sealed partial class MainWindow
                 {
                     Title = "Open design", FileTypeFilter = [DesignType]
                 })).FirstOrDefault();
-            if (file?.TryGetLocalPath() is not string path) return;
+            if ((recentPath ?? file?.TryGetLocalPath()) is not string path) return;
             if (save)
                 await ProjectStore.SaveAsync(path, Project);
             else
@@ -120,6 +139,7 @@ public sealed partial class MainWindow
                 preview = false;
                 RenderEditor();
             }
+            Start.Remember(path);
             savedName = Path.GetFileName(path);
             savedProject = Project;
             DocumentName.Text = savedName;
@@ -127,8 +147,10 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or ArgumentException or NotSupportedException)
         {
-            StatusLine.Text = (save ? "Could not save. " : "Could not open. ") + ex.Message;
+            string message = (save ? "Could not save. " : "Could not open. ") + ex.Message;
+            if (Start.IsVisible) Start.ShowError(message);
+            else StatusLine.Text = message;
         }
-        finally { Toolbar.IsEnabled = CommandBar.IsEnabled = Workspace.IsEnabled = Execution.IsEnabled = true; }
+        finally { Start.IsEnabled = Toolbar.IsEnabled = CommandBar.IsEnabled = Workspace.IsEnabled = Execution.IsEnabled = true; }
     }
 }

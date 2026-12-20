@@ -17,7 +17,7 @@ public sealed class NativeEditorTests
 {
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UseHeadless(new());
 
-    private static async Task InStudio(Action<MainWindow> exercise)
+    private static async Task InStudio(Action<MainWindow> exercise, bool start = false)
     {
         var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(NativeEditorTests).Assembly);
         await session.Dispatch(() =>
@@ -27,6 +27,7 @@ public sealed class NativeEditorTests
             {
                 window.Show();
                 Layout(window);
+                if (!start) Click(window, Find<StartScreen>(window, "Start").FindControl<Button>("TryExample")!);
                 exercise(window);
             }
             finally { window.Close(); }
@@ -68,7 +69,8 @@ public sealed class NativeEditorTests
 
     private static void Submit(Window window, string button, string text)
     {
-        Click(window, Find<Button>(window, button));
+        if (button == "NewCommand") Press(window, PhysicalKey.N, RawInputModifiers.Control);
+        else Click(window, Find<Button>(window, button));
         var dialog = window.OwnedWindows.Single();
         Layout(dialog);
         All<TextBox>(dialog).Single().Text = text;
@@ -76,6 +78,113 @@ public sealed class NativeEditorTests
         Layout(window);
         Assert.IsFalse(window.OwnedWindows.Any(), "Command dialog did not close.");
     }
+
+    [TestMethod]
+    public Task StartScreenOnlyImportsOnRequest() => InStudio(window =>
+    {
+        var start = Find<StartScreen>(window, "Start");
+        var input = start.FindControl<TextBox>("CommandInput")!;
+        Assert.IsTrue(start.IsVisible && input.IsFocused);
+        input.Text = "probe x | unsafe";
+        Press(window, PhysicalKey.Enter, RawInputModifiers.Control);
+        Assert.IsTrue(start.IsVisible && start.FindControl<TextBlock>("Problem")!.IsVisible);
+        input.Text = "probe --tag \"A λ\" --tag \"A λ\"";
+        Assert.IsTrue(start.FindControl<TextBlock>("ArgumentCount")!.Text!.StartsWith("4 arguments"));
+        Assert.AreEqual(5, start.FindControl<StackPanel>("Arguments")!.Children.Count);
+        Assert.IsTrue(start.IsVisible);
+        Press(window, PhysicalKey.Enter, RawInputModifiers.Control);
+        Assert.IsFalse(start.IsVisible);
+        Assert.AreEqual("A λ", Token(window, 1).Content);
+        Assert.IsFalse(Find<Button>(window, "UndoButton").IsEnabled);
+        Assert.IsFalse(Find<RunPanel>(window, "Execution").IsRunning);
+    }, start: true);
+
+    [TestMethod]
+    public async Task RecentDesignsIgnoreMissingFilesUntilChosenAndCanBeCleared()
+    {
+        var folder = Directory.CreateTempSubdirectory("frontpanel history ");
+        string? home = Environment.GetEnvironmentVariable("FRONTPANEL_DATA_HOME");
+        try
+        {
+            Environment.SetEnvironmentVariable("FRONTPANEL_DATA_HOME", folder.FullName);
+            var history = Path.Combine(folder.FullName, "recent.json");
+            var missing = Path.Combine(folder.FullName, "Missing design.json");
+            File.WriteAllText(history, System.Text.Json.JsonSerializer.Serialize(new[] { missing, missing, "relative.json" }));
+            await InStudio(window =>
+            {
+                var start = Find<StartScreen>(window, "Start");
+                var recent = start.FindControl<StackPanel>("RecentFiles")!;
+                Assert.AreEqual(1, recent.Children.Count);
+                var error = start.FindControl<TextBlock>("Problem")!;
+                Assert.IsFalse(error.IsVisible);
+                Click(window, (Button)recent.Children.Single());
+                Assert.IsTrue(start.IsVisible && error.IsVisible);
+                Click(window, start.FindControl<Button>("ClearRecent")!);
+                Assert.IsFalse(File.Exists(history));
+                Assert.AreEqual(0, recent.Children.Count);
+            }, start: true);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("FRONTPANEL_DATA_HOME", home);
+            folder.Delete(true);
+        }
+    }
+
+    [TestMethod]
+    public Task WideDesignerRemembersCollapsedFields() => InStudio(window =>
+    {
+        var sidebar = Find<Border>(window, "Sidebar");
+        var toggle = Find<Button>(window, "ToggleFields");
+        Assert.IsTrue(sidebar.IsVisible && toggle.IsVisible);
+        Click(window, toggle);
+        Assert.IsFalse(sidebar.IsVisible);
+        Click(window, Find<Button>(window, "PreviewMode"));
+        Click(window, Find<Button>(window, "DesignMode"));
+        Assert.IsFalse(sidebar.IsVisible);
+        Click(window, toggle);
+        Assert.IsTrue(sidebar.IsVisible);
+    });
+
+    [TestMethod]
+    public Task LiveInspectorKeepsFocusAndGroupsHistory() => InStudio(window =>
+    {
+        TextBox Input(string text) => Find<StackPanel>(window, "Settings").GetVisualDescendants()
+            .OfType<TextBox>().Single(b => b.Text == text);
+        bool Label(string text) => Box(window, "quality").GetVisualDescendants()
+            .OfType<TextBlock>().Any(t => t.Text == text);
+
+        var label = Input("Quality (CRF)");
+        label.Focus();
+        label.Text = "C";
+        label.Text = "Compression quality";
+        Layout(window);
+        Assert.IsTrue(Label("Compression quality"));
+        Assert.IsTrue(label.IsFocused);
+        Assert.IsTrue(Find<StackPanel>(window, "Layers").GetVisualDescendants()
+            .OfType<TextBlock>().Any(t => t.Text == "Compression quality"));
+
+        var max = Input("51");
+        max.Focus();
+        max.Text = "";
+        max.Text = "2";
+        Layout(window);
+        Assert.AreEqual(51d, All<Slider>(window).Single().Maximum);
+        max.Text = "45";
+        max.Text = "46";
+        Layout(window);
+        Assert.AreEqual(46d, All<Slider>(window).Single().Maximum);
+        Assert.AreEqual("23", Token(window, 5).Content);
+        Assert.IsTrue(max.IsFocused);
+
+        Press(window, PhysicalKey.Z, RawInputModifiers.Control);
+        Assert.AreEqual(51d, All<Slider>(window).Single().Maximum);
+        Assert.IsTrue(Label("Compression quality"));
+        Click(window, Find<Button>(window, "UndoButton"));
+        Assert.IsTrue(Label("Quality (CRF)"));
+        Click(window, Find<Button>(window, "RedoButton"));
+        Assert.IsTrue(Label("Compression quality"));
+    });
 
     [TestMethod]
     public Task PasteBindAndEditSlider() => InStudio(window =>
@@ -108,7 +217,8 @@ public sealed class NativeEditorTests
         Submit(window, "NewCommand", "probe --tag A --tag A");
         Click(window, Token(window, 3));
         Click(window, All<Button>(window).Single(b => Equals(b.Content, "Bind field")));
-        Click(window, Find<Button>(window, "Example"));
+        Find<MenuItem>(window, "Example").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+        Layout(window);
         Assert.AreEqual("23", Token(window, 5).Content);
         Click(window, Find<Button>(window, "UndoButton"));
         Assert.AreEqual("A", Token(window, 3).Content);
@@ -137,9 +247,9 @@ public sealed class NativeEditorTests
         window.Width = 840;
         Layout(window);
         var button = Find<Button>(window, "ExportButton");
-        var mode = Find<Button>(window, "PreviewMode");
-        var undo = Find<Button>(window, "UndoButton");
-        Assert.IsTrue(Center(undo, window).X - undo.Bounds.Width / 2 >= Center(mode, window).X + mode.Bounds.Width / 2);
+        var mode = Find<Button>(window, "DesignMode");
+        var redo = Find<Button>(window, "RedoButton");
+        Assert.IsTrue(Center(redo, window).X + redo.Bounds.Width / 2 <= Center(mode, window).X - mode.Bounds.Width / 2);
         var input = Box(window, "input").GetVisualDescendants().OfType<TextBox>().Single();
         input.Text = "private-session-path.mp4";
         All<Slider>(window).Single().Value = 28;

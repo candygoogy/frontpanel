@@ -1,0 +1,114 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Frontpanel.Desktop.StartScreen"
+             Foreground="#eff2f5" Background="#111418">
+  <UserControl.Resources>
+    <x:Double x:Key="TextControlPlaceholderOpacity">1</x:Double>
+    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#191d23"/>
+    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#191d23"/>
+    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent"/>
+    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent"/>
+    <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#b2bcc9"/>
+    <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#b2bcc9"/>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="Button">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#eff2f5"/>
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="#aab3c1"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontFamily" Value="Consolas"/>
+    </Style>
+    <Style Selector="StackPanel#Arguments > TextBlock">
+      <Setter Property="Background" Value="#252b32"/>
+      <Setter Property="Padding" Value="7,5"/>
+      <Setter Property="Margin" Value="0,14,0,6"/>
+      <Setter Property="FontFamily" Value="Consolas"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="MaxWidth" Value="210"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style Selector="Border#CommandBox">
+      <Setter Property="BorderBrush" Value="#42534f"/>
+    </Style>
+    <Style Selector="Border#CommandBox:focus-within">
+      <Setter Property="BorderBrush" Value="#72e8c1"/>
+    </Style>
+  </UserControl.Styles>
+  <ThemeVariantScope RequestedThemeVariant="Dark">
+    <Grid RowDefinitions="Auto,*,Auto">
+      <Border BorderBrush="#30353d" BorderThickness="0,0,0,1" Padding="24,13">
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+          <PathIcon Width="26" Height="24" Foreground="#72e8c1" Margin="0,0,11,0"
+                    Data="M4 0H22Q26 0 26 4V20Q26 24 22 24H4Q0 24 0 20V4Q0 0 4 0Z M4 2Q2 2 2 4V20Q2 22 4 22H22Q24 22 24 20V4Q24 2 22 2Z M6 8L10 12 6 16 7.5 17.5 13 12 7.5 6.5Z M14 16H20V18H14Z"/>
+          <TextBlock Grid.Column="1" Text="Frontpanel" FontWeight="Bold" FontSize="17" VerticalAlignment="Center"/>
+          <TextBlock Grid.Column="2" Text="Studio" Foreground="#aab3c1" FontSize="15" VerticalAlignment="Center" Margin="5,0"/>
+          <Button Grid.Column="3" x:Name="OpenDesign">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <PathIcon Data="M0 2H8L10 4H21V18H0Z M2 4V16H19V6H9L7 4Z" Width="18" Height="15"/>
+              <TextBlock Text="Open design"/>
+              <TextBlock Classes="muted" Text="Ctrl O" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+        </Grid>
+      </Border>
+      <ScrollViewer Grid.Row="1">
+        <StackPanel MaxWidth="720" Margin="40,26" VerticalAlignment="Center">
+          <TextBlock Text="Start with a command" FontSize="36" FontWeight="SemiBold"/>
+          <TextBlock Text="Paste a command, then choose which arguments become controls."
+                     Foreground="#b2bcc9" FontSize="16" Margin="0,7,0,26"/>
+          <Border Background="#191d23" x:Name="CommandBox" BorderThickness="1" CornerRadius="9">
+            <StackPanel>
+              <Grid ColumnDefinitions="Auto,*" Margin="20,20">
+                <TextBlock Text="&gt;_" FontFamily="Consolas" FontSize="18" Foreground="#72e8c1" Margin="0,0,14,0"/>
+                <TextBox x:Name="CommandInput" Grid.Column="1" PlaceholderText="Paste a command here…"
+                         AutomationProperties.Name="Command" AcceptsReturn="True" TextWrapping="Wrap" Height="80"
+                         FontSize="17" FontFamily="Consolas" PlaceholderForeground="#aab3c1" Foreground="#eff2f5"
+                         Background="Transparent" BorderThickness="0" Padding="0" CaretBrush="#72e8c1"/>
+              </Grid>
+              <Border BorderBrush="#30353d" BorderThickness="0,1,0,0" Padding="20,12,14,12">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                  <TextBlock x:Name="ArgumentCount" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                  <Button Grid.Column="1" x:Name="ImportCommand" Background="#72e8c1" Foreground="#071c18" Padding="16,10">
+                    <StackPanel Orientation="Horizontal" Spacing="13">
+                      <TextBlock Text="Import command" FontWeight="SemiBold"/>
+                      <TextBlock Text="Ctrl Enter" FontFamily="Consolas" FontSize="13" VerticalAlignment="Center"/>
+                      <PathIcon Width="16" Height="14" Data="M0 6H14L9 1L10 0L17 7L10 14L9 13L14 8H0Z"/>
+                    </StackPanel>
+                  </Button>
+                </Grid>
+              </Border>
+            </StackPanel>
+          </Border>
+          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="Arguments" Orientation="Horizontal" Spacing="6"/>
+          </ScrollViewer>
+          <TextBlock x:Name="Problem" IsVisible="False" TextWrapping="Wrap" Foreground="#ffb5ab" Margin="0,14,0,0"/>
+          <Button x:Name="TryExample" Margin="0,14,0,0" Padding="0,8">
+            <StackPanel Orientation="Horizontal" Spacing="11">
+              <PathIcon Width="19" Height="16" Foreground="#72e8c1" Data="M0 0H24V18H0Z M2 2V16H22V2Z M10 5V13L16 9Z"/>
+              <TextBlock Text="Try Video Compressor"/>
+              <TextBlock Classes="muted" Text="ffmpeg -i input.mp4 …" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+          <StackPanel x:Name="RecentSection" Margin="0,22,0,0">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Recent designs" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <Button x:Name="ClearRecent" Grid.Column="1" Content="Clear list" Foreground="#b2bcc9"/>
+            </Grid>
+            <StackPanel x:Name="RecentFiles"/>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+      <Border Grid.Row="2" BorderBrush="#30353d" BorderThickness="0,1,0,0" Padding="24,12">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="muted" Text="&gt;_  Ready"/>
+          <TextBlock Grid.Column="1" Classes="muted" Text="Windows command line"/>
+        </Grid>
+      </Border>
+    </Grid>
+  </ThemeVariantScope>
+</UserControl>

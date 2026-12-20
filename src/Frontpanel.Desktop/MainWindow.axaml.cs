@@ -21,6 +21,7 @@ public sealed partial class MainWindow : Window
     private int selected = -1;
     private bool preview;
     private bool showCompactFields;
+    private bool showDesktopFields = true;
     private int accent;
     private Project Project => editor.Design;
     private string? SelectedId => selected < 0 ? null : EditorSession.Binding(Project.Arguments[selected]);
@@ -28,19 +29,19 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        editor.LoadExample();
         ConfigureAuthoring();
-        selected = editor.Position("quality");
-        NewCommand.Click += (_, _) => ShowCommand(true);
-        EditCommand.Click += (_, _) => ShowCommand(false);
-        Example.Click += (_, _) =>
+        Start.Import += command =>
         {
-            editor.LoadExample();
-            Execution.ResetOutput();
-            selected = editor.Position("quality");
-            preview = false;
+            editor.Import(command);
+            selected = Project.Arguments.Length > 0 ? 0 : -1;
             RenderEditor();
         };
+        Start.Example += LoadExample;
+        Start.Open += path => ProjectFile(false, path);
+        Opened += (_, _) => Start.CommandInput.Focus();
+        NewCommand.Click += (_, _) => ShowCommand(true);
+        EditCommand.Click += (_, _) => ShowCommand(false);
+        Example.Click += (_, _) => LoadExample();
         JsonButton.Click += (_, _) => ShowJson();
         ExportButton.Click += async (_, _) => await new ExportDialog().ShowFor(this, Project);
         DesignMode.Click += (_, _) => SetMode(false);
@@ -51,7 +52,8 @@ public sealed partial class MainWindow : Window
         Compact.Click += (_, _) => Resize(344);
         ToggleFields.Click += (_, _) =>
         {
-            showCompactFields = !showCompactFields;
+            if (Bounds.Width < 1070) showCompactFields = !showCompactFields;
+            else showDesktopFields = !showDesktopFields;
             UpdateSidebar();
         };
         SizeChanged += (_, _) => UpdateSidebar();
@@ -75,17 +77,30 @@ public sealed partial class MainWindow : Window
         ResizeGrip.PointerReleased += (_, e) => e.Pointer.Capture(null);
         AddHandler(KeyDownEvent, Shortcut, RoutingStrategies.Tunnel);
         Resize(680);
+    }
+
+    private void LoadExample()
+    {
+        bool firstLaunch = Start.IsVisible;
+        editor.LoadExample();
+        if (firstLaunch)
+        {
+            savedProject = Project;
+            savedName = "Video Compressor example";
+        }
+        Execution.ResetOutput();
+        selected = editor.Position("quality");
+        preview = false;
         RenderEditor();
     }
 
     private void UpdateSidebar()
     {
         bool compact = Bounds.Width < 1070;
-        ToggleFields.IsVisible = compact && !preview;
-        ToggleFields.Classes.Set("active", showCompactFields);
-        Brand.IsVisible = Bounds.Width >= 1150;
-        NewCommand.Content = Bounds.Width < 1150 ? "+ New" : "+  New command";
-        Sidebar.IsVisible = !preview && (!compact || showCompactFields);
+        Brand.IsVisible = !compact;
+        ToggleFields.IsVisible = !preview;
+        Sidebar.IsVisible = !preview && (compact ? showCompactFields : showDesktopFields);
+        ToggleFields.Classes.Set("active", Sidebar.IsVisible);
     }
 
     private void Resize(double width)
@@ -98,6 +113,18 @@ public sealed partial class MainWindow : Window
     private void Shortcut(object? sender, KeyEventArgs e)
     {
         if (e.KeyModifiers != KeyModifiers.Control || !Toolbar.IsEnabled) return;
+        if (Start.IsVisible)
+        {
+            switch (e.Key)
+            {
+                case Key.Enter: Start.Submit(); break;
+                case Key.O: ProjectFile(false); break;
+                case Key.N: Start.CommandInput.Focus(); break;
+                default: return;
+            }
+            e.Handled = true;
+            return;
+        }
         switch (e.Key)
         {
             case Key.N: ShowCommand(true); break;
@@ -126,6 +153,12 @@ public sealed partial class MainWindow : Window
 
     private void RenderEditor()
     {
+        if (Start.IsVisible)
+        {
+            Start.IsVisible = false;
+            Start.CommandInput.Text = "";
+            Designer.IsVisible = true;
+        }
         selected = Math.Clamp(selected, -1, Project.Arguments.Length - 1);
         UpdateSidebar();
         Inspector.IsVisible = !preview;
@@ -135,16 +168,7 @@ public sealed partial class MainWindow : Window
         AppTitle.Text = Project.Name;
         ToolName.Text = ">_ " + Project.Tool;
         ToolTip.SetTip(ToolName, Project.Tool);
-        bool dark = ApplyTheme();
-        var color = Brush.Parse(dark ? DarkColors[accent] : Colors[accent]);
-        AppIcon.Foreground = color;
-        AppIcon.Data = Geometry.Parse(Icons.GetValueOrDefault(Project.Icon, Icons["terminal"]));
-        form = new FormPreview(editor, preview, color, dark);
-        form.SelectToken += Select;
-        form.ValuesChanged += RefreshValues;
-        form.Error += message => StatusLine.Text = message;
-        form.Moved += AfterMove;
-        PreviewHost.Content = form;
+        RefreshForm();
 
         Tokens.Children.Clear();
         Tokens.Children.Add(new TextBlock { Text = Project.Tool, FontFamily = "Consolas", FontWeight = FontWeight.Bold,
@@ -163,6 +187,27 @@ public sealed partial class MainWindow : Window
             Tokens.Children.Add(button);
         }
 
+        RefreshLayers();
+        Select(selected);
+    }
+
+    private void RefreshForm()
+    {
+        bool dark = ApplyTheme();
+        var color = Brush.Parse(dark ? DarkColors[accent] : Colors[accent]);
+        AppIcon.Foreground = color;
+        AppIcon.Data = Geometry.Parse(Icons.GetValueOrDefault(Project.Icon, Icons["terminal"]));
+        form = new FormPreview(editor, preview, color, dark);
+        form.SelectToken += Select;
+        form.ValuesChanged += RefreshValues;
+        form.Error += message => StatusLine.Text = message;
+        form.Moved += AfterMove;
+        PreviewHost.Content = form;
+    }
+
+    private void RefreshLayers()
+    {
+        FieldCount.Text = Project.Fields.Length.ToString(CultureInfo.InvariantCulture);
         Layers.Children.Clear();
         if (Project.Fields.Length == 0) Layers.Children.Add(Note("Choose an argument to add a field."));
         foreach (var id in Project.Rows.SelectMany(row => row))
@@ -183,17 +228,6 @@ public sealed partial class MainWindow : Window
             layer.Click += (_, _) => { Select(index); form.FocusField(id); };
             Layers.Children.Add(layer);
         }
-        Accents.Children.Clear();
-        for (int i = 0; i < Colors.Length; i++)
-        {
-            int index = i;
-            var swatch = new Button { Background = Brush.Parse(Colors[i]), Foreground = Brushes.White,
-                Content = i == accent ? "✓" : "", Width = 27, Height = 27, MinHeight = 0, Padding = new Thickness(0) };
-            ToolTip.SetTip(swatch, Colors[i]);
-            swatch.Click += (_, _) => { accent = index; RenderEditor(); };
-            Accents.Children.Add(swatch);
-        }
-        Select(selected);
     }
 
     private static Control FieldIcon(string kind) => new Avalonia.Controls.Shapes.Path
@@ -243,6 +277,19 @@ public sealed partial class MainWindow : Window
     private void Select(int index)
     {
         selected = index;
+        RefreshSelection();
+        if (preview) return;
+        BuildInspector();
+        if (index >= 0 && index < Project.Arguments.Length)
+        {
+            var token = Tokens.Children[index + 1];
+            Dispatcher.UIThread.Post(() => token.BringIntoView(), DispatcherPriority.Loaded);
+        }
+    }
+
+    private void RefreshSelection()
+    {
+        int index = selected;
         foreach (var button in Tokens.Children.OfType<Button>().Concat(Layers.Children.OfType<Button>()))
         {
             int position = (int)button.Tag!;
@@ -251,13 +298,6 @@ public sealed partial class MainWindow : Window
         }
         form.Highlight(SelectedId);
         RefreshValues();
-        if (preview) return;
-        BuildInspector();
-        if (index >= 0 && index < Project.Arguments.Length)
-        {
-            var token = Tokens.Children[index + 1];
-            Dispatcher.UIThread.Post(() => token.BringIntoView(), DispatcherPriority.Loaded);
-        }
     }
 
     private static TextBlock Note(string message) => new() { Text = message, Classes = { "note" } };
@@ -275,6 +315,8 @@ public sealed partial class MainWindow : Window
         controls.Clear();
         if (selected < 0)
         {
+            InspectorTitle.Text = "Field settings";
+            ArgumentInfo.Text = "";
             controls.Add(Note("Choose an argument in the command strip."));
             return;
         }
@@ -284,9 +326,10 @@ public sealed partial class MainWindow : Window
         var token = editor.Token(index);
         bool numeric = int.TryParse(token, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int n);
         var suggested = numeric ? "integer" : token.StartsWith('-') ? "checkbox" : Path.HasExtension(token) ? "openFile" : "text";
-        controls.Add(Note($"Argument {index + 1}   ·   {Flag(index)}"));
+        InspectorTitle.Text = field?.Label ?? "New field";
+        ArgumentInfo.Text = $"{Flag(index)}   ·   Argument {index + 1}";
         var kind = new ComboBox { ItemsSource = Labels, SelectedIndex = Array.IndexOf(Kinds, field?.Kind ?? suggested) };
-        controls.Add(kind);
+        controls.Add(Labeled("Control", kind));
         var label = Input("Label", field?.Label ?? $"Field {index + 1}");
         var details = new StackPanel { Spacing = 10 };
         controls.Add(details);
@@ -328,10 +371,21 @@ public sealed partial class MainWindow : Window
             }
             details.Children.Add(Labeled("Portable default", initial));
         }
-        kind.SelectionChanged += (_, _) => { initial.Text = ""; ShowDetails(); };
+        kind.SelectionChanged += (_, _) =>
+        {
+            if (field != null && Kinds[kind.SelectedIndex] == field.Kind)
+            {
+                // Restore the committed options and default when a conversion is abandoned.
+                BuildInspector();
+                return;
+            }
+            initial.Text = "";
+            error.IsVisible = false;
+            ShowDetails();
+        };
         ShowDetails();
         controls.Add(error);
-        var apply = ActionButton(field == null ? "Bind field" : "Apply changes", () =>
+        void Apply(object? edit)
         {
             try
             {
@@ -346,20 +400,59 @@ public sealed partial class MainWindow : Window
                     "checkbox" => throw new FormatException("Use true or false for the default."),
                     _ => JsonSerializer.SerializeToElement(defaultText)
                 };
-                editor.Bind(index, new Field(name, type, label.Text ?? "", integer ? ParseNumber(min.Text) : null,
+                var next = new Field(name, type, label.Text ?? "", integer ? ParseNumber(min.Text) : null,
                     integer ? ParseNumber(max.Text) : null,
-                    type == "choice" ? (options.Text ?? "").ReplaceLineEndings("\n").Split('\n') : null, defaultValue));
-                RenderEditor();
+                    type == "choice" ? (options.Text ?? "").ReplaceLineEndings("\n").Split('\n') : null, defaultValue);
+                editor.Bind(index, next, edit);
+                if (edit == null)
+                {
+                    RenderEditor();
+                    return;
+                }
+
+                // Preserve the inspector's focus, caret and partially typed values.
+                error.IsVisible = false;
+                InspectorTitle.Text = next.Label;
+                RefreshForm();
+                RefreshLayers();
+                RefreshSelection();
             }
             catch (FormatException ex)
             {
-                error.Text = ex.Message;
+                error.Text = ex.Message + " The last valid settings still apply.";
                 error.IsVisible = true;
             }
-        });
+        }
+
+        var apply = ActionButton(field == null ? "Bind field" : "Apply type", () => Apply(null));
         apply.Classes.Add("primary");
+        if (id == null || field == null)
+        {
+            controls.Add(apply);
+            return;
+        }
+
+        // A type conversion can change the argument structure. Commit that explicitly.
+        apply.IsVisible = false;
+        kind.SelectionChanged += (_, _) => apply.IsVisible = Kinds[kind.SelectedIndex] != field.Kind;
+        foreach (var input in new[] { label, min, max, initial, options })
+        {
+            object group = new();
+            input.LostFocus += (_, _) => group = new();
+            input.AddHandler(KeyDownEvent, (_, e) =>
+            {
+                if (e.KeyModifiers != KeyModifiers.Control || e.Key is not (Key.Z or Key.Y) ||
+                    error.IsVisible || apply.IsVisible) return;
+                History(e.Key == Key.Y);
+                e.Handled = true;
+            }, RoutingStrategies.Tunnel);
+            input.PropertyChanged += (_, e) =>
+            {
+                if (e.Property == TextBox.TextProperty && Kinds[kind.SelectedIndex] == field.Kind)
+                    Apply(group);
+            };
+        }
         controls.Add(apply);
-        if (id == null) return;
         controls.Add(ActionButton("Unbind", () => { editor.Unbind(index); RenderEditor(); }));
         controls.Add(new Separator());
         controls.Add(Heading("Layout"));
@@ -403,6 +496,7 @@ public sealed partial class MainWindow : Window
     private static StackPanel Labeled(string title, Control input)
     {
         var panel = new StackPanel { Spacing = 6 };
+        Avalonia.Automation.AutomationProperties.SetName(input, title);
         panel.Children.Add(Note(title));
         panel.Children.Add(input);
         return panel;

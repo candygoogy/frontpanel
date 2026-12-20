@@ -105,7 +105,7 @@ public sealed class EditorSession : RunSource
 
     private bool IsShared(string id) => Design.Arguments.Count(a => Binding(a) == id) > 1;
 
-    public void Bind(int argumentIndex, Field field)
+    public void Bind(int argumentIndex, Field field, object? edit = null)
     {
         var id = Binding(Design.Arguments[argumentIndex]);
         if (id != null && id != field.Id)
@@ -134,7 +134,7 @@ public sealed class EditorSession : RunSource
             Fields = id == null ? [.. Design.Fields, field] : Design.Fields.Select(f => f.Id == id ? field : f).ToArray(),
             Rows = id == null ? [.. Design.Rows, new[] { field.Id }] : Design.Rows
         };
-        Commit(new(project, values, current.Tool));
+        Commit(new(project, values, current.Tool), edit);
     }
 
     public void Unbind(int index)
