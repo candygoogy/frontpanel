@@ -20,15 +20,12 @@ public sealed partial class MainWindow
         Start.Configure(local);
         try { Start.Profiles = new ToolProfiles(local); }
         catch (Exception ex) when (FileError(ex)) { Start.ShowError(ex.Message); }
-        ProfileMenu.Click += (_, _) => ShowToolProfile(local);
+        ProfileMenu.Click += (_, _) => ShowToolProfile();
         ConfigureDocuments(local);
         sdk = new ToolSelection(Path.Combine(local, "sdk.json"));
-        ExportButton.Click += async (_, _) =>
-        {
-            var dialog = new ExportDialog();
-            dialog.ExportFailed += () => lastProblem = Problem.Export;
-            await dialog.ShowFor(this, Project, sdk);
-        };
+        ExportButton.Click += (_, _) => ShowExport();
+        Start.FindActions.Click += (_, _) => ShowActions();
+        FindActions.Click += (_, _) => ShowActions();
         library = new StudioLibrary(local);
         Start.DiagnosticsButton.Click += (_, _) => ShowDiagnostics();
         DiagnosticsMenu.Click += (_, _) => ShowDiagnostics();
@@ -43,6 +40,13 @@ public sealed partial class MainWindow
         var app = Application.Current!;
         app.ActualThemeVariantChanged += SystemThemeChanged;
         Closed += (_, _) => app.ActualThemeVariantChanged -= SystemThemeChanged;
+    }
+
+    private async void ShowExport()
+    {
+        var dialog = new ExportDialog();
+        dialog.ExportFailed += () => lastProblem = Problem.Export;
+        await dialog.ShowFor(this, Project, sdk);
     }
 
     private void SystemThemeChanged(object? sender, EventArgs e)

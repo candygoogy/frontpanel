@@ -485,6 +485,148 @@ public sealed class NativeEditorTests
         Assert.IsFalse(All<RunPanel>(window).Single().IsRunning);
     }, start: true);
 
+    private static Window FindAction(Window window, string query)
+    {
+        Press(window, PhysicalKey.K, RawInputModifiers.Control);
+        var actions = window.OwnedWindows.Single();
+        Assert.AreEqual("Studio actions", actions.Title);
+        Layout(actions);
+        var search = All<TextBox>(actions).Single();
+        Assert.IsTrue(search.IsFocused);
+        search.Text = query;
+        Layout(actions);
+        return actions;
+    }
+
+    [TestMethod]
+    public Task ActionSearchPreservesDraftAndNavigatesLibrary() => InStudio(window =>
+    {
+        var start = Find<StartScreen>(window, "Start");
+        var input = start.FindControl<TextBox>("CommandInput")!;
+        input.Text = "probe --key private-draft";
+        var actions = FindAction(window, "no such action");
+        Press(actions, PhysicalKey.Enter);
+        Assert.IsTrue(actions.IsVisible);
+        Press(actions, PhysicalKey.Escape);
+        Layout(window);
+        Assert.IsTrue(input.IsFocused);
+        Assert.AreEqual("probe --key private-draft", input.Text);
+        Click(window, start.FindControl<Button>("FindActions")!);
+        actions = window.OwnedWindows.Single();
+        Layout(actions);
+        All<TextBox>(actions).Single().Text = "templates";
+        Press(actions, PhysicalKey.Enter);
+        Layout(window);
+        var library = window.OwnedWindows.Single();
+        Layout(library);
+        Assert.AreEqual("Project library", library.Title);
+        var search = All<TextBox>(library).Single();
+        search.Text = "ffmpeg";
+        Press(library, PhysicalKey.ArrowDown);
+        Press(library, PhysicalKey.ArrowDown);
+        Press(library, PhysicalKey.ArrowUp);
+        Assert.IsTrue(search.IsFocused);
+        Press(library, PhysicalKey.Enter);
+        Layout(window);
+        Assert.AreEqual("Extract MP3", Find<TextBlock>(window, "AppTitle").Text);
+        Press(window, PhysicalKey.T, RawInputModifiers.Control);
+        Assert.AreEqual("probe --key private-draft", input.Text);
+        Press(FindAction(window, "switch mp3"), PhysicalKey.Enter);
+        Layout(window);
+        Assert.IsFalse(start.IsVisible);
+        Assert.AreEqual(1, TabCount(window));
+    }, start: true);
+
+    [TestMethod]
+    public Task ActionSearchJumpsFromPreviewToFieldWithoutChangingValues() => InStudio(window =>
+    {
+        var path = Box(window, "input").GetVisualDescendants().OfType<TextBox>().Single();
+        path.Text = "private clip.mp4";
+        Click(window, Find<Button>(window, "PreviewMode"));
+        var actions = FindAction(window, "private clip");
+        Assert.IsFalse(All<Button>(actions).Any(b => b.Classes.Contains("active")));
+        All<TextBox>(actions).Single().Text = "quality -CRF";
+        Press(actions, PhysicalKey.Enter);
+        Layout(window);
+        Assert.IsTrue(Find<Button>(window, "DesignMode").Classes.Contains("active"));
+        Assert.IsTrue(Box(window, "quality").Classes.Contains("active"));
+        Assert.AreEqual("private clip.mp4", Box(window, "input").GetVisualDescendants().OfType<TextBox>().Single().Text);
+        Assert.IsFalse(All<RunPanel>(window).Single().IsRunning);
+    });
+
+    [TestMethod]
+    public Task ActionSearchFindsEveryUseOfALinkedFieldAndSingleSwitches() => InStudio(window =>
+    {
+        var design = new Project(1, "Linked", "terminal", "dark", "probe",
+            [new Argument.Literal("--first"), new Argument.Reference("tag"),
+                new Argument.Literal("--second"), new Argument.Reference("tag"), new Argument.Conditional("details", ["--verbose"])],
+            [new("tag", "text", "Tag"), new("details", "checkbox", "Details")], [["tag"], ["details"]]);
+        new StudioLibrary(Profile).SaveTemplate("Linked", design);
+        Press(window, PhysicalKey.L, RawInputModifiers.Control);
+        var library = window.OwnedWindows.Single();
+        Layout(library);
+        All<TextBox>(library).Single().Text = "Linked";
+        Press(library, PhysicalKey.Enter);
+        Layout(window);
+        Press(FindAction(window, "--second"), PhysicalKey.Enter);
+        Layout(window);
+        Assert.AreEqual("--second   ·   Argument 4", Find<TextBlock>(window, "ArgumentInfo").Text);
+        Press(FindAction(window, "--verbose"), PhysicalKey.Enter);
+        Layout(window);
+        Assert.IsTrue(Box(window, "details").Classes.Contains("active"));
+    }, start: true);
+
+    [TestMethod]
+    public Task LibrarySearchResetsSelectionAndNeverChoosesRemove() => InStudio(window =>
+    {
+        var store = new StudioLibrary(Profile);
+        File.WriteAllText(store.FileName, """{"Pinned":[],"Templates":[{"Name":"Unreadable","Design":"{}"}]}""");
+        Press(window, PhysicalKey.L, RawInputModifiers.Control);
+        var library = window.OwnedWindows.Single();
+        Layout(library);
+        var search = All<TextBox>(library).Single();
+        for (int step = 0; step < 8; step++) Press(library, PhysicalKey.ArrowDown);
+        Assert.IsTrue(All<ScrollViewer>(library).Any(s => s.Offset.Y > 0));
+        search.Text = "Unreadable";
+        Layout(library);
+        Press(library, PhysicalKey.Enter);
+        Assert.IsTrue(library.IsVisible && !library.OwnedWindows.Any());
+        Assert.IsTrue(All<ScrollViewer>(library).All(s => s.Offset.Y == 0));
+        search.Text = "unknown";
+        Answer(library, "Clear search");
+        Assert.IsTrue(search.IsFocused);
+        Press(library, PhysicalKey.Enter);
+        Layout(window);
+        Assert.AreEqual("Video Compressor", Find<TextBlock>(window, "AppTitle").Text);
+        Assert.AreEqual("Unreadable", store.Read().Templates.Single().Name);
+    }, start: true);
+
+    [TestMethod]
+    public Task SuggestionsCanBeInspectedWithoutBindingAndProfilesAreReachable() => InStudio(window =>
+    {
+        var start = Find<StartScreen>(window, "Start");
+        start.FindControl<TextBox>("CommandInput")!.Text = "probe --quality 18 --codec h264";
+        Press(window, PhysicalKey.Enter, RawInputModifiers.Control);
+        var layers = Find<StackPanel>(window, "Layers");
+        Assert.AreEqual("Suggested fields", Find<TextBlock>(window, "FieldsHeading").Text);
+        Assert.IsFalse(Find<TextBlock>(window, "FieldCount").IsVisible);
+        Click(window, layers.Children.OfType<Button>().Single(b => Equals(b.Tag, 3)));
+        Assert.IsTrue(Token(window, 3).Classes.Contains("active"));
+        Press(FindAction(window, "--quality"), PhysicalKey.Enter);
+        Layout(window);
+        Assert.IsTrue(Token(window, 1).Classes.Contains("active"));
+        Assert.AreEqual("0", Find<TextBlock>(window, "FieldCount").Text);
+        Assert.IsFalse(Find<Button>(window, "UndoButton").IsEnabled);
+        Press(FindAction(window, "manage profiles"), PhysicalKey.Enter);
+        Layout(window);
+        var library = window.OwnedWindows.Single();
+        Layout(library);
+        Assert.IsTrue(All<TextBlock>(library).Any(t => t.Text == "No custom profiles yet"));
+        Answer(library, "Edit tool profile…");
+        Layout(window);
+        Assert.AreEqual("Tool profile", window.OwnedWindows.Single().Title);
+    }, start: true);
+
     [TestMethod]
     public Task StartActionsFitAtMinimumSizeAndOpenExample() => InStudio(window =>
     {

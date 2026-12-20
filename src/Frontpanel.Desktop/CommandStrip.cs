@@ -40,8 +40,13 @@ public sealed partial class MainWindow
             }
 
             if (args[i] is Argument.Reference { Prefix: { } prefix }) flags[i] = prefix;
-            if (suggestions.TryGetValue(i, out var suggestion) && suggestion.Prefix != null)
-                flags[i] = suggestion.Prefix;
+            if (args[i] is Argument.Conditional { Tokens: [var option] } && FieldSuggestions.IsFlag(option))
+                flags[i] = option;
+            if (suggestions.TryGetValue(i, out var suggestion))
+            {
+                if (suggestion.Prefix != null) flags[i] = suggestion.Prefix;
+                else if (suggestion.Field.Kind == "checkbox" && suggestion.Option != null) flags[i] = suggestion.Option;
+            }
             var value = CreateToken(i);
             group.Children.Add(value);
             var box = new Border { Child = group, Tag = i, Classes = { "argumentGroup" } };
@@ -66,15 +71,18 @@ public sealed partial class MainWindow
     {
         var button = new Button { Classes = { "token" }, Tag = index };
         button.Classes.Set("bound", EditorSession.Binding(Project.Arguments[index]) != null);
-        button.Click += (_, _) =>
-        {
-            if (preview) SetMode(false);
-            Select(index);
-            if (SelectedId is { } id) form.FocusField(id);
-        };
+        button.Click += (_, _) => GoToArgument(index);
         button.ContextMenu = ArgumentMenu(index);
         argumentButtons.Add(button);
         return button;
+    }
+
+    private void GoToArgument(int index)
+    {
+        if (preview) SetMode(false);
+        Select(index);
+        if (SelectedId is { } id) form.FocusField(id);
+        Layers.Children.OfType<Button>().FirstOrDefault(b => b.Classes.Contains("active"))?.BringIntoView();
     }
 
     private void LinkHover(Control control, string id)

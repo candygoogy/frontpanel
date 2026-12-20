@@ -132,9 +132,10 @@ public sealed partial class MainWindow : Window
             return;
         }
         if (shift && (active == null || e.Key != Key.S)) return;
-        if (e.Key == Key.L)
+        if (e.Key is Key.L or Key.K)
         {
-            ShowLibrary();
+            if (e.Key == Key.K) ShowActions();
+            else ShowLibrary();
             e.Handled = true;
             return;
         }
@@ -239,9 +240,18 @@ public sealed partial class MainWindow : Window
 
     private void RefreshLayers()
     {
+        bool showSuggestions = Project.Fields.Length == 0 && suggestions.Count > 0;
+        FieldsHeading.Text = showSuggestions ? "Suggested fields" : "Fields";
+        FieldCount.IsVisible = !showSuggestions;
         FieldCount.Text = Project.Fields.Length.ToString(CultureInfo.InvariantCulture);
         Layers.Children.Clear();
-        if (Project.Fields.Length == 0) Layers.Children.Add(Note("Choose an argument to add a field."));
+        if (Project.Fields.Length == 0)
+        {
+            if (showSuggestions)
+                foreach (var item in suggestions.Values) AddLayer(item.Field, item.Index, suggested: true);
+            else Layers.Children.Add(Note("Choose an argument to add a field."));
+            return;
+        }
         string? section = null;
         foreach (var id in Project.Rows.SelectMany(row => row))
         {
@@ -257,32 +267,41 @@ public sealed partial class MainWindow : Window
             if (section != null && field.Section == null)
                 Layers.Children.Add(new Separator { Opacity = 0.45 });
             section = field.Section;
-            var label = new TextBlock { Text = field.Label, FontWeight = FontWeight.Medium, TextTrimming = TextTrimming.CharacterEllipsis };
-            var key = new TextBlock { Text = index < 0 ? "Unused" : Flag(index), FontFamily = "Consolas", FontSize = 13,
-                VerticalAlignment = VerticalAlignment.Center, MaxWidth = 72, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(6, 0, 0, 0) };
-            var content = new Grid { ColumnDefinitions = new ColumnDefinitions("24,*"), Margin = new Thickness(9, 4) };
-            content.Children.Add(FieldIcon(field.Kind));
-            var type = Labels[Array.IndexOf(Kinds, field.Kind)];
-            key.Classes.Add("note");
-            var details = new StackPanel { Spacing = 2 };
-            details.Children.Add(label);
-            details.Children.Add(Note(type));
-            var caption = FormPreview.WithSide(details, key);
-            Grid.SetColumn(caption, 1);
-            content.Children.Add(caption);
-            var layer = new Button { Content = FormPreview.WithSelectionRail(content), Tag = index, Classes = { "flat", "layer" },
-                VerticalContentAlignment = VerticalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalAlignment = HorizontalAlignment.Stretch };
-            ToolTip.SetTip(layer, field.Label);
-            Avalonia.Automation.AutomationProperties.SetName(layer, $"{field.Label}, {type}, {key.Text}");
-            layer.Click += (_, _) => { Select(index); form.FocusField(id); };
-            if (index >= 0)
-            {
-                LinkHover(layer, id);
-                layer.ContextMenu = ArgumentMenu(index);
-            }
-            Layers.Children.Add(layer);
+            AddLayer(field, index);
         }
+    }
+
+    private void AddLayer(Field field, int index, bool suggested = false)
+    {
+        var label = new TextBlock { Text = field.Label, FontWeight = FontWeight.Medium, TextTrimming = TextTrimming.CharacterEllipsis };
+        var key = new TextBlock { Text = index < 0 ? "Unused" : Flag(index), FontFamily = "Consolas", FontSize = 13,
+            VerticalAlignment = VerticalAlignment.Center, MaxWidth = 72, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(6, 0, 0, 0) };
+        var content = new Grid { ColumnDefinitions = new ColumnDefinitions("24,*"), Margin = new Thickness(9, 4) };
+        content.Children.Add(FieldIcon(field.Kind));
+        var type = Labels[Array.IndexOf(Kinds, field.Kind)];
+        key.Classes.Add("note");
+        var details = new StackPanel { Spacing = 2 };
+        details.Children.Add(label);
+        details.Children.Add(Note(type));
+        var caption = FormPreview.WithSide(details, key);
+        Grid.SetColumn(caption, 1);
+        content.Children.Add(caption);
+        var layer = new Button { Content = FormPreview.WithSelectionRail(content), Tag = index, Classes = { "flat", "layer" },
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalAlignment = HorizontalAlignment.Stretch };
+        ToolTip.SetTip(layer, suggested ? $"Inspect suggestion for {field.Label}" : field.Label);
+        Avalonia.Automation.AutomationProperties.SetName(layer, (suggested ? "Suggested " : "") + $"{field.Label}, {type}, {key.Text}");
+        layer.Click += (_, _) =>
+        {
+            Select(index);
+            if (!suggested) form.FocusField(field.Id);
+        };
+        if (index >= 0)
+        {
+            if (!suggested) LinkHover(layer, field.Id);
+            layer.ContextMenu = ArgumentMenu(index);
+        }
+        Layers.Children.Add(layer);
     }
 
     private static Control FieldIcon(string kind) => new Avalonia.Controls.Shapes.Path

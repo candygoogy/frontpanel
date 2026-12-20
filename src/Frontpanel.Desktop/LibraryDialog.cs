@@ -55,7 +55,9 @@ public sealed partial class MainWindow
         return $"{tool}   ·   {fields}{presets}";
     }
 
-    private async void ShowLibrary()
+    private enum LibrarySection { Default, Templates, Profiles }
+
+    private async void ShowLibrary(LibrarySection section = LibrarySection.Default)
     {
         var body = new StackPanel { Margin = new Thickness(22), Spacing = 14 };
         var dialog = Dialog("Project library", body);
@@ -75,15 +77,20 @@ public sealed partial class MainWindow
         string? libraryError = problem.IsVisible ? problem.Text : null;
         var recent = Start.ReadRecent();
         var builtIns = StudioLibrary.BuiltIns().ToArray();
-        var search = new TextBox { PlaceholderText = "Search the library" };
-        AutomationProperties.SetName(search, "Search the library");
-        var rows = new StackPanel { Spacing = 4 };
+        var results = new SearchResults("Search the library", 346);
+        var search = results.Search;
+        var rows = results.Rows;
         string profileHome = Path.GetDirectoryName(library.FileName)!;
         ToolProfiles? profiles = null;
         var projects = new Button { Content = "Projects" };
         var copies = new Button { Content = "Templates" };
         var shared = new Button { Content = "Profiles" };
-        var tab = documents.Count == 0 && items.Pinned.Length == 0 && recent.Length == 0 ? copies : projects;
+        var tab = section switch
+        {
+            LibrarySection.Profiles => shared,
+            LibrarySection.Templates => copies,
+            _ => documents.Count == 0 && items.Pinned.Length == 0 && recent.Length == 0 ? copies : projects
+        };
         var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { projects, copies, shared } };
         var open = ActionButton("Open design…", () => { dialog.Close(); OpenDesign(); });
         var import = new Button { Content = "Import profile…" };
@@ -91,8 +98,7 @@ public sealed partial class MainWindow
         body.Children.Add(FormPreview.WithSide(tabs, tools));
         body.Children.Add(search);
         body.Children.Add(problem);
-        body.Children.Add(new ScrollViewer { Height = 320, Content = rows,
-            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled });
+        body.Children.Add(results.View);
         var hint = Note("");
         body.Children.Add(FormPreview.WithSide(hint, ActionButton("Close", dialog.Close)));
 
@@ -131,8 +137,9 @@ public sealed partial class MainWindow
                 try { profiles = new ToolProfiles(profileHome); }
                 catch (Exception ex) when (FileError(ex)) { Error(ex); }
             }
-            search.Text = "";
-            Refresh();
+            if (string.IsNullOrEmpty(search.Text)) Refresh();
+            else search.Text = "";
+            search.Focus();
         }
 
         void Use(Project project)
@@ -144,14 +151,16 @@ public sealed partial class MainWindow
             ShowHint("New copy from a template. Save it as a separate design.");
         }
 
-        void Row(string title, string subtitle, string action, Action invoke, params Button[] extras)
+        void Row(string title, string subtitle, string action, Action? invoke, params Button[] extras)
         {
             var text = Detail(title, subtitle);
             text.Margin = new Thickness(0, 0, 8, 0);
             var main = new Button { Content = text, Classes = { "flat" }, Padding = new Thickness(8, 6),
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
             AutomationProperties.SetName(main, title);
-            main.Click += (_, _) => invoke();
+            main.Margin = new Thickness(0, 0, 8, 0);
+            if (invoke != null) results.Register(main, invoke);
+            else main.IsEnabled = false;
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6,
                 VerticalAlignment = VerticalAlignment.Center };
             foreach (var extra in extras)
@@ -160,11 +169,39 @@ public sealed partial class MainWindow
                 AutomationProperties.SetName(extra, $"{extra.Content} {title}");
                 actions.Children.Add(extra);
             }
-            var button = ActionButton(action, invoke);
-            button.MinWidth = 84;
-            AutomationProperties.SetName(button, $"{action} {title}");
-            actions.Children.Add(button);
-            rows.Children.Add(FormPreview.WithSide(main, actions));
+            if (invoke != null)
+            {
+                var button = ActionButton(action, invoke);
+                button.MinWidth = 84;
+                AutomationProperties.SetName(button, $"{action} {title}");
+                actions.Children.Add(button);
+            }
+            rows.Children.Add(new Border
+            {
+                BorderBrush = Brush.Parse("#2b323a"), BorderThickness = new Thickness(0, 0, 0, 1),
+                Padding = new Thickness(0, 1, 0, 4), Child = FormPreview.WithSide(main, actions)
+            });
+        }
+
+        void Empty(string title, string guidance)
+        {
+            var message = new StackPanel { Spacing = 8, Margin = new Thickness(12, 72, 12, 0),
+                HorizontalAlignment = HorizontalAlignment.Center };
+            var heading = new TextBlock { Text = title, FontSize = 17, FontWeight = FontWeight.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Center };
+            message.Children.Add(heading);
+            var help = Note(guidance);
+            help.TextWrapping = TextWrapping.Wrap;
+            help.MaxWidth = 390;
+            help.TextAlignment = TextAlignment.Center;
+            message.Children.Add(help);
+            if (!string.IsNullOrWhiteSpace(search.Text))
+                message.Children.Add(ActionButton("Clear search", () => { search.Text = ""; search.Focus(); }));
+            else if (tab == projects)
+                message.Children.Add(ActionButton("Browse templates", () => Switch(copies)));
+            else if (tab == shared && CanEditProfile)
+                message.Children.Add(ActionButton("Edit tool profile…", () => { dialog.Close(); ShowToolProfile(); }));
+            rows.Children.Add(message);
         }
 
         void Group(string name)
@@ -218,7 +255,7 @@ public sealed partial class MainWindow
 
         void Refresh()
         {
-            rows.Children.Clear();
+            results.Clear();
             projects.Classes.Set("primary", tab == projects);
             copies.Classes.Set("primary", tab == copies);
             shared.Classes.Set("primary", tab == shared);
@@ -238,9 +275,13 @@ public sealed partial class MainWindow
                     });
                 }
                 if (rows.Children.Count == 0 && profiles != null)
-                    rows.Children.Add(Note(string.IsNullOrWhiteSpace(search.Text)
-                        ? "Import a shared profile or create one in the designer under File → Tool profile…"
-                        : "No matching profiles. Try a tool, flag or label."));
+                {
+                    if (string.IsNullOrWhiteSpace(search.Text))
+                        Empty("No custom profiles yet", CanEditProfile
+                            ? "Define rules for this tool or import a shared profile."
+                            : "Import a shared profile or choose File → Tool profile… in a design that uses a custom tool.");
+                    else Empty("No matching profiles", "Try a tool, flag or label.");
+                }
                 return;
             }
             hint.Text = tab == copies ? "Use a template to start a new, independent design."
@@ -261,7 +302,7 @@ public sealed partial class MainWindow
                     personal = true;
                     if (design == null)
                     {
-                        Row(item.Name, "Unreadable in this version of Studio", "Remove…", () => Remove(item));
+                        Row(item.Name, "Unreadable in this version of Studio", "", null, ActionButton("Remove…", () => Remove(item)));
                         continue;
                     }
                     Row(item.Name, LibrarySummary(design), "Use", () => Use(design), ActionButton("Remove…", () => Remove(item)));
@@ -286,12 +327,14 @@ public sealed partial class MainWindow
                 foreach (var path in files) ProjectRow(path, false);
             }
             if (rows.Children.Count == 0)
-                rows.Children.Add(Note(string.IsNullOrWhiteSpace(search.Text)
-                    ? "Open a design to add it here, or start with a template." : "No matches. Try another search."));
+            {
+                if (string.IsNullOrWhiteSpace(search.Text)) Empty("No projects yet", "Open a design or start from a template.");
+                else Empty("No matches", "Try another name or tool.");
+            }
         }
 
         search.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) Refresh(); };
-        Refresh();
+        Switch(tab);
         dialog.Opened += (_, _) => search.Focus();
         await dialog.ShowDialog(this);
     }

@@ -9,8 +9,11 @@ namespace Frontpanel.Desktop;
 
 public sealed partial class MainWindow
 {
-    private async void ShowToolProfile(string home)
+    private bool CanEditProfile => active != null && editor.CanUseDesign && !ToolProfiles.BuiltIn(Project.Tool);
+
+    private async void ShowToolProfile()
     {
+        string home = Path.GetDirectoryName(library.FileName)!;
         string tool = Project.Tool;
         if (ToolProfiles.BuiltIn(tool))
         {

@@ -86,6 +86,7 @@ public sealed partial class MainWindow
             active.Editor.EndEdit();
         }
         active = next;
+        FindActions.IsVisible = next != null;
         ExecutionHost.Content = next?.Execution;
         if (next == null)
         {

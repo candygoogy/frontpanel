@@ -13,7 +13,7 @@
   <Grid RowDefinitions="Auto,*">
     <Border x:Name="TabBar" IsVisible="False" Background="#101318" BorderBrush="{DynamicResource PanelLine}"
             BorderThickness="0,0,0,1" Padding="10,0">
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
         <Button x:Name="Home" Classes="flat" ToolTip.Tip="Start screen (Ctrl+T)" AutomationProperties.Name="Start screen">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Path Classes="glyph" Data="M2 8L9 2 16 8V16H11V10H7V16H2Z"/>
@@ -25,6 +25,13 @@
         </ScrollViewer>
         <Button Grid.Column="2" x:Name="AddTab" Classes="flat" ToolTip.Tip="New command (Ctrl+N)" AutomationProperties.Name="New command">
           <Path Classes="glyph" Data="M2 9H16 M9 2V16"/>
+        </Button>
+        <Button Grid.Column="3" x:Name="FindActions" Classes="flat" ToolTip.Tip="Find actions (Ctrl+K)" AutomationProperties.Name="Find actions">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Path Classes="glyph" Data="M13 7.5A5.5 5.5 0 1 1 2 7.5A5.5 5.5 0 1 1 13 7.5 M11.5 11.5L16 16"/>
+            <TextBlock Text="Actions" VerticalAlignment="Center"/>
+            <TextBlock Text="Ctrl+K" Classes="note" FontFamily="Consolas" VerticalAlignment="Center"/>
+          </StackPanel>
         </Button>
       </Grid>
     </Border>
@@ -130,7 +137,7 @@
           <ScrollViewer>
             <StackPanel Spacing="14" Margin="10,16">
               <Grid ColumnDefinitions="*,Auto" Margin="10,0">
-                <TextBlock Classes="heading" Text="Fields"/>
+                <TextBlock x:Name="FieldsHeading" Classes="heading" Text="Fields"/>
                 <TextBlock Grid.Column="1" Classes="note" x:Name="FieldCount"/>
               </Grid>
               <StackPanel x:Name="Layers" Spacing="2"/>
