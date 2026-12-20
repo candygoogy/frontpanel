@@ -42,6 +42,27 @@ public static class ProjectValidation
                     $"Check the visibility rule for {field.Label}. Choose an always-visible checkbox or choice and a valid value.");
         }
 
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var preset in project.Presets ?? [])
+        {
+            if (preset == null) throw new ProjectValidationException("$.presets", "Expected a preset.");
+            RequireName(preset.Name, "$.presets");
+            if (!names.Add(preset.Name.Trim()))
+                throw new ProjectValidationException("$.presets", "Choose a unique preset name.");
+            if (preset.Values is not { Count: > 0 })
+                throw new ProjectValidationException(preset.Name, "Include at least one setting.");
+            foreach (var (id, value) in preset.Values)
+            {
+                if (!fields.TryGetValue(id, out var field) || field.Kind is "openFile" or "saveFile")
+                    throw new ProjectValidationException(preset.Name, "Choose an existing field other than a file picker.");
+                try { Normalize(field, value); }
+                catch (ProjectValidationException ex)
+                {
+                    throw new ProjectValidationException(preset.Name, $"Update the preset value for {field.Label}. {ex.Message}", ex);
+                }
+            }
+        }
+
         var remaining = new HashSet<string>(fields.Keys, StringComparer.Ordinal);
         for (int i = 0; i < project.Rows.Length; i++)
         {

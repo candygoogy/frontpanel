@@ -65,12 +65,18 @@
   <ThemeVariantScope RequestedThemeVariant="Dark">
     <Grid RowDefinitions="Auto,*">
       <Border BorderBrush="#2b323a" Background="#171b20" BorderThickness="0,0,0,1" Padding="24,12">
-        <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
           <PathIcon Width="26" Height="24" Foreground="#72e8c1" Margin="0,0,11,0"
                     Data="M4 0H22Q26 0 26 4V20Q26 24 22 24H4Q0 24 0 20V4Q0 0 4 0Z M4 2Q2 2 2 4V20Q2 22 4 22H22Q24 22 24 20V4Q24 2 22 2Z M6 8L10 12 6 16 7.5 17.5 13 12 7.5 6.5Z M14 16H20V18H14Z"/>
           <TextBlock Grid.Column="1" Text="Frontpanel" FontWeight="SemiBold" FontSize="17" VerticalAlignment="Center"/>
           <TextBlock Grid.Column="2" Text="Studio" Foreground="#aab3c1" FontSize="17" VerticalAlignment="Center" Margin="5,0"/>
-          <Button Grid.Column="3" x:Name="OpenDesign" Classes="shortcut" AutomationProperties.Name="Open design">
+          <Button Grid.Column="3" x:Name="LibraryButton" Classes="shortcut" ToolTip.Tip="Project library (Ctrl+L)">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Path Classes="glyph" Data="M2 2H6V16H2Z M9 2V16 M12 3L16 16"/>
+              <TextBlock Text="Library" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="4" x:Name="OpenDesign" Classes="shortcut" AutomationProperties.Name="Open design">
             <StackPanel Orientation="Horizontal" Spacing="9">
               <Path Classes="glyph" Data="M1 15V3H7L9 6H15V8 M3 8H17L15 15H1Z"/>
               <TextBlock Text="Open design" VerticalAlignment="Center"/>

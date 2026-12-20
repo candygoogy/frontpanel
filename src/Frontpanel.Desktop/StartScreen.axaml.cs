@@ -88,7 +88,7 @@ public sealed partial class StartScreen : UserControl
         ShowRecent();
     }
 
-    private string[] ReadRecent()
+    internal string[] ReadRecent()
     {
         try
         {

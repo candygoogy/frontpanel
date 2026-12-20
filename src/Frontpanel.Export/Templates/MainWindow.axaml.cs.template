@@ -15,8 +15,10 @@ public sealed partial class MainWindow : Window
 {
     private readonly FormViewModel model = new();
     private readonly Dictionary<string, TextBox> files = new();
+    private readonly Dictionary<string, Control> presetInputs = new();
     private readonly FormLayout layout;
     private bool closeAfterRun;
+    private bool applyingPreset;
 
     public MainWindow()
     {
@@ -24,6 +26,11 @@ public sealed partial class MainWindow : Window
         layout = new FormLayout(Form, model, designer: false);
         // Include the heading, divider and their stack spacing when sizing the initial window.
         int extra = Form.Children.OfType<Button>().Count() * 54 + Form.Children.OfType<Separator>().Count() * 26;
+        if (model.Design.Presets is { Length: > 0 } presets)
+        {
+            PresetHost.Content = new PresetPicker(model, presets, ApplyPreset);
+            extra += 52;
+        }
         Height = Math.Clamp(182 + model.Design.Rows.Length * 80 + extra, 360, 780);
         Title = Heading.Text = model.Design.Name;
         ToolName.Text = model.Tool;
@@ -52,7 +59,7 @@ public sealed partial class MainWindow : Window
         };
         Execution.RunningChanged += active =>
         {
-            Form.IsEnabled = !active;
+            PresetHost.IsEnabled = Form.IsEnabled = !active;
             if (!active && closeAfterRun) Close();
         };
         Closing += (_, e) =>
@@ -67,8 +74,30 @@ __WIRE__
         Refresh();
     }
 
+    private void ApplyPreset(Preset preset)
+    {
+        applyingPreset = true;
+        try
+        {
+            foreach (var (id, value) in preset.Values)
+            {
+                switch (presetInputs[id])
+                {
+                    case CheckBox check: check.IsChecked = value == "true"; break;
+                    case ComboBox choice: choice.SelectedItem = value; break;
+                    case Slider slider: slider.Value = int.Parse(value, System.Globalization.CultureInfo.InvariantCulture); break;
+                    case TextBox text: text.Text = value; break;
+                }
+            }
+        }
+        finally { applyingPreset = false; }
+        Refresh();
+    }
+
     private void Refresh()
     {
+        if (applyingPreset) return;
+        (PresetHost.Content as PresetPicker)?.Refresh();
         layout.Refresh();
         model.UpdatePreview();
         Review.IsEnabled = model.Preview != null;

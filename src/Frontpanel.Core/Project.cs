@@ -8,7 +8,11 @@ public sealed record Project(int Version, string Name, string Icon, string Theme
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Accent { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Preset[]? Presets { get; init; }
 }
+
+public sealed record Preset(string Name, Dictionary<string, string> Values);
 
 public abstract record Argument
 {

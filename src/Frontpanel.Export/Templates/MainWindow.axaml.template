@@ -24,8 +24,11 @@
       </Grid>
     </Border>
     <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel x:Name="Form" Margin="24,20" Spacing="17">
+      <StackPanel>
+        <ContentControl x:Name="PresetHost" HorizontalContentAlignment="Stretch"/>
+        <StackPanel x:Name="Form" Margin="24,20" Spacing="17">
 __ROWS__
+        </StackPanel>
       </StackPanel>
     </ScrollViewer>
     <TextBlock Grid.Row="2" x:Name="Message" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"

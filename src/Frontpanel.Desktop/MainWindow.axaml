@@ -40,10 +40,13 @@
                 <MenuFlyout>
                   <MenuItem x:Name="NewCommand" Header="New command…" InputGesture="Ctrl+N"/>
                   <MenuItem x:Name="OpenButton" Header="Open design…" InputGesture="Ctrl+O"/>
+                  <MenuItem x:Name="LibraryMenu" Header="Project library…" InputGesture="Ctrl+L"/>
                   <MenuItem x:Name="Example" Header="Load Video Compressor example"/>
                   <Separator/>
                   <MenuItem x:Name="SaveMenu" Header="Save" InputGesture="Ctrl+S"/>
                   <MenuItem x:Name="SaveAs" Header="Save as…" InputGesture="Ctrl+Shift+S"/>
+                  <MenuItem x:Name="TemplateMenu" Header="Save as template…"/>
+                  <MenuItem x:Name="PresetsMenu" Header="Presets…" InputGesture="Ctrl+P"/>
                   <MenuItem x:Name="StartMenu" Header="Start screen" InputGesture="Ctrl+T"/>
                   <MenuItem x:Name="CloseTab" Header="Close tab" InputGesture="Ctrl+W"/>
                   <Separator/>
@@ -79,6 +82,9 @@
             </StackPanel>
           </Border>
           <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+            <Button x:Name="PresetsButton" Classes="flat" ToolTip.Tip="Presets (Ctrl+P)" AutomationProperties.Name="Presets">
+              <Path Classes="glyph" Data="M1 5L9 1L17 5L9 9Z M1 9L9 13L17 9 M1 13L9 17L17 13"/>
+            </Button>
             <Button x:Name="ToggleFields" Classes="flat" ToolTip.Tip="Show or hide the field list" AutomationProperties.Name="Fields">
               <Path Classes="glyph" Data="M3 2H15Q17 2 17 4V14Q17 16 15 16H3Q1 16 1 14V4Q1 2 3 2Z M7 2V16"/>
             </Button>

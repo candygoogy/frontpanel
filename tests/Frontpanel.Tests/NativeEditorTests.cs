@@ -1250,4 +1250,83 @@ public sealed class NativeEditorTests
         Configure(1, "", false);
         Assert.IsFalse(All<TextBlock>(window).Any(t => t.Text == "Source"));
     });
+
+    [TestMethod]
+    public Task LibrarySearchAndTemplateCopyLeaveTheOriginalUntouched() => InStudio(window =>
+    {
+        var start = Find<StartScreen>(window, "Start");
+        Click(window, start.FindControl<Button>("LibraryButton")!);
+        var library = window.OwnedWindows.Single();
+        Layout(library);
+        var search = All<TextBox>(library).Single(t => t.PlaceholderText == "Search the library");
+        search.Text = "mp3";
+        Layout(library);
+        Answer(library, "Use");
+        Layout(window);
+        Assert.AreEqual("Extract MP3", Find<TextBlock>(window, "AppTitle").Text);
+        var path = Path.Combine(Profile, "Audio.json");
+        window.PickSavePath = _ => Task.FromResult<string?>(path);
+        Press(window, PhysicalKey.S, RawInputModifiers.Control);
+        Until(window, () => File.Exists(path) && Find<Grid>(window, "Designer").IsEnabled);
+        var original = File.ReadAllText(path);
+        Box(window, "input").GetVisualDescendants().OfType<TextBox>().Single().Text = "private clip.mp4";
+        Press(window, PhysicalKey.L, RawInputModifiers.Control);
+        library = window.OwnedWindows.Single();
+        Layout(library);
+        Answer(library, "Pin");
+        Assert.AreEqual(path, new StudioLibrary(Profile).Read().Pinned.Single());
+        Assert.AreEqual(1, All<Button>(library).Count(b => Equals(b.Content, "Switch")));
+        Answer(library, "Save as template…");
+        var save = library.OwnedWindows.Single();
+        Layout(save);
+        All<TextBox>(save).Single().Text = "Podcast";
+        Answer(save, "Save template");
+        Until(library, () => All<TextBlock>(library).Any(t => t.Text == "Podcast"));
+        var entry = new StudioLibrary(Profile).Read().Templates.Single();
+        Assert.IsFalse(entry.Design.Contains("private clip"));
+        All<TextBox>(library).Single(t => t.PlaceholderText == "Search the library").Text = "podcast";
+        Answer(library, "Use");
+        Layout(window);
+        Assert.AreEqual(2, TabCount(window));
+        Assert.IsTrue(string.IsNullOrEmpty(Box(window, "input").GetVisualDescendants().OfType<TextBox>().Single().Text));
+        Assert.AreEqual(original, File.ReadAllText(path));
+        Assert.IsFalse(All<RunPanel>(window).Single().IsRunning);
+    }, start: true);
+
+    [TestMethod]
+    public Task PresetCaptureAndPreviewApplyKeepFilePathsAndUndo() => InStudio(window =>
+    {
+        Click(window, Find<Button>(window, "PresetsButton"));
+        var dialog = window.OwnedWindows.Single();
+        Layout(dialog);
+        All<TextBox>(dialog).Single().Text = "Balanced";
+        Assert.AreEqual(3, All<CheckBox>(dialog).Count(c => c.Tag is string && c.IsChecked == true));
+        Answer(dialog, "Save preset");
+        Layout(window);
+        Assert.IsTrue(window.Title!.StartsWith('*'));
+        Click(window, Find<Button>(window, "ExportButton"));
+        var export = window.OwnedWindows.Single();
+        Layout(export);
+        Assert.IsTrue(All<SelectableTextBlock>(export).Any(t => t.Text == "Balanced"));
+        export.Close();
+        Layout(window);
+        Click(window, Find<Button>(window, "PreviewMode"));
+        var quality = Box(window, "quality").GetVisualDescendants().OfType<Slider>().Single();
+        quality.Value = 34;
+        Box(window, "input").GetVisualDescendants().OfType<TextBox>().Single().Text = "another.mp4";
+        var picker = All<ComboBox>(window).Single(b => b.PlaceholderText == "Choose a preset");
+        picker.SelectedIndex = 0;
+        Layout(window);
+        Click(window, All<Button>(window).Single(b => Equals(b.Content, "Apply")));
+        Assert.AreEqual("23", Token(window, 5).Content);
+        Assert.AreEqual("another.mp4", Token(window, 1).Content);
+        Click(window, Find<Button>(window, "UndoButton"));
+        Assert.AreEqual("34", Token(window, 5).Content);
+        Press(window, PhysicalKey.P, RawInputModifiers.Control);
+        dialog = window.OwnedWindows.Single();
+        Layout(dialog);
+        Answer(dialog, "Remove");
+        Layout(window);
+        Assert.IsFalse(All<ComboBox>(window).Any(b => b.PlaceholderText == "Choose a preset"));
+    });
 }

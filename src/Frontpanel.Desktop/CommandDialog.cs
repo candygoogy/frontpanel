@@ -27,7 +27,7 @@ public sealed partial class MainWindow
         var body = new StackPanel { Margin = new Thickness(22), Spacing = 14 };
         var dialog = Dialog("Portable design", body);
         body.Children.Add(Heading("Portable design"));
-        body.Children.Add(Note("Literal arguments and explicit defaults are included. Review them for sensitive data."));
+        body.Children.Add(Note("Literal arguments, defaults and presets are included. Review them for sensitive data."));
         body.Children.Add(new TextBox
         {
             IsReadOnly = true, AcceptsReturn = true, Text = ProjectJson.Write(Project),

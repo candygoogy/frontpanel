@@ -84,7 +84,7 @@ public sealed class SourceExportTests
     [TestMethod]
     public async Task RebuildMatchesStandalone()
     {
-        var video = ProjectJson.Read(ProjectTests.VideoJson);
+        var video = Desktop.StudioLibrary.BuiltIns().First();
         await SourceExporter.ExportAsync(ProjectEmitter.Emit(video), Target, default);
         var path = Path.Combine(Target, "App", "BuildArguments.cs");
         string source = File.ReadAllText(path);
@@ -98,6 +98,19 @@ public sealed class SourceExportTests
             Set(model, 1, ProjectTests.Expected[1]);
             Set(model, 3, 28);
             Set(model, 5, ProjectTests.Expected[8]);
+        }, window =>
+        {
+            var selector = window.GetVisualDescendants().OfType<ComboBox>().Single(b => b.PlaceholderText == "Choose a preset");
+            selector.SelectedIndex = 1;
+            window.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Apply"))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.AreEqual("High quality", selector.SelectedItem);
+            Assert.IsTrue(window.GetVisualDescendants().OfType<Button>().Any(b => Equals(b.Content, "Active")));
+            Assert.AreEqual("slow", window.FindControl<ComboBox>("Input4")!.SelectedItem);
+            Assert.AreEqual(18d, window.FindControl<Slider>("Input3")!.Value);
+            Assert.AreEqual("18", window.FindControl<TextBox>("Number3")!.Text);
+            window.FindControl<ComboBox>("Input4")!.SelectedItem = "medium";
+            Assert.AreEqual(-1, selector.SelectedIndex);
         });
         Assert.AreEqual("Quality (CRF)", video.Fields[2].Label);
     }
@@ -129,6 +142,7 @@ public sealed class SourceExportTests
         project = project with
         {
             Arguments = [.. project.Arguments, new Argument.Literal(literal)],
+            Presets = [new(literal, new() { ["tag"] = literal, ["fast"] = "true" })],
             Fields = [project.Fields[0] with { Section = literal, Wide = true, ShowWhen = new("fast", "true") },
                 project.Fields[1] with { Section = literal }]
         };
@@ -144,7 +158,13 @@ public sealed class SourceExportTests
             var fast = window.FindControl<CheckBox>("Input2")!;
             var header = window.GetVisualDescendants().OfType<Button>().Single(b => Equals(ToolTip.GetTip(b), literal));
             Assert.IsFalse(tag.IsEffectivelyVisible);
-            fast.IsChecked = true;
+            var picker = window.GetVisualDescendants().OfType<ComboBox>().Single(b => b.PlaceholderText == "Choose a preset");
+            picker.SelectedIndex = 0;
+            Assert.AreEqual(literal, picker.SelectedItem);
+            window.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Apply"))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.AreEqual(literal, tag.Text);
+            Assert.IsTrue(fast.IsChecked);
             window.UpdateLayout();
             Assert.IsTrue(tag.IsEffectivelyVisible);
             Assert.IsTrue(tag.Bounds.Width > fast.Bounds.Width);

@@ -42,6 +42,40 @@ public sealed class EditorSession : RunSource
     public void SetAppearance(string name, string icon, string theme, string? accent) =>
         Commit(current with { Project = Design with { Name = name, Icon = icon, Theme = theme, Accent = accent } });
 
+    public void SavePreset(string name, IEnumerable<string> ids, string? replace = null)
+    {
+        var presets = (Design.Presets ?? []).ToList();
+        var values = ids.Distinct().ToDictionary(id => id, id => current.Values.TryGetValue(id, out var value)
+            ? value : throw new FormatException("Select an existing field."));
+        var preset = new Preset(name.Trim(), values);
+        if (replace == null) presets.Add(preset);
+        else presets[PresetIndex(replace)] = preset;
+        Commit(current with { Project = Design with { Presets = presets.ToArray() } });
+    }
+
+    private int PresetIndex(string name)
+    {
+        int index = Array.FindIndex(Design.Presets ?? [], p => p.Name == name);
+        return index >= 0 ? index : throw new FormatException("Preset not found.");
+    }
+
+    public void RemovePreset(string name)
+    {
+        var presets = (Design.Presets ?? []).ToList();
+        presets.RemoveAt(PresetIndex(name));
+        Commit(current with { Project = Design with { Presets = presets.Count == 0 ? null : presets.ToArray() } });
+    }
+
+    public void ApplyPreset(string name)
+    {
+        int index = PresetIndex(name);
+        var preset = Design.Presets![index];
+        var values = new Dictionary<string, string>(current.Values);
+        foreach (var (id, value) in preset.Values) values[id] = value;
+        if (preset.Values.Any(pair => Value(pair.Key) != pair.Value))
+            Commit(current with { Values = values });
+    }
+
     public void SetFile(string id, string path)
     {
         var field = Design.Fields.Single(f => f.Id == id);
@@ -163,6 +197,9 @@ public sealed class EditorSession : RunSource
         if (id != null && previousKind != field.Kind &&
             (IsShared(id) || args[argumentIndex] is Argument.Conditional { Tokens.Length: > 1 }))
             throw new FormatException("Unbind shared or grouped arguments before changing the control type.");
+        if (previous != null && previousKind != field.Kind &&
+            Design.Presets?.FirstOrDefault(p => p.Values.ContainsKey(previous.Id)) is { } preset)
+            throw new FormatException($"Remove {previous.Label} from preset {preset.Name} before changing its type.");
         // Preserve the original argument group when updating a checkbox label or default.
         if (field.Kind == "checkbox" && previousKind != "checkbox")
         {
@@ -201,7 +238,12 @@ public sealed class EditorSession : RunSource
         var rows = project.Rows.Select(r => r.Where(values.ContainsKey).ToArray()).Where(r => r.Length != 0).ToArray();
         var fields = project.Fields.Where(f => values.ContainsKey(f.Id))
             .Select(f => f.ShowWhen is { } rule && !values.ContainsKey(rule.Field) ? f with { ShowWhen = null } : f);
-        return project with { Fields = ClearSingleWidths(rows, fields), Rows = rows };
+        var presets = project.Presets?.Select(p => p with
+        {
+            Values = p.Values.Where(pair => values.ContainsKey(pair.Key)).ToDictionary()
+        }).Where(p => p.Values.Count > 0).ToArray();
+        return project with { Fields = ClearSingleWidths(rows, fields), Rows = rows,
+            Presets = presets is { Length: > 0 } ? presets : null };
     }
 
     private static Field[] ClearSingleWidths(string[][] rows, IEnumerable<Field> fields)

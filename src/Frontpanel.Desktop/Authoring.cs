@@ -19,6 +19,11 @@ public sealed partial class MainWindow
             local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Frontpanel");
         Start.Configure(local);
         ConfigureDocuments(local);
+        library = new StudioLibrary(local);
+        Start.LibraryButton.Click += (_, _) => ShowLibrary();
+        LibraryMenu.Click += (_, _) => ShowLibrary();
+        TemplateMenu.Click += async (_, _) => await SaveTemplate(this, Project);
+        PresetsMenu.Click += (_, _) => ShowPresets();
         Appearance.Click += (_, _) => EditAppearance();
         OpenButton.Click += (_, _) => OpenDesign();
         SaveButton.Click += (_, _) => SaveDesign();

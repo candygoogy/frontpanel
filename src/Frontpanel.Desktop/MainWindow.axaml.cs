@@ -45,6 +45,7 @@ public sealed partial class MainWindow : Window
         NextArgument.Click += (_, _) => SelectNextArgument();
         Tokens.SizeChanged += (_, _) => RevealArgument();
         Example.Click += (_, _) => LoadExample();
+        PresetsButton.Click += (_, _) => ShowPresets();
         JsonButton.Click += (_, _) => ShowJson();
         ExportButton.Click += async (_, _) => await new ExportDialog().ShowFor(this, Project);
         DesignMode.Click += (_, _) => SetMode(false);
@@ -126,6 +127,12 @@ public sealed partial class MainWindow : Window
             return;
         }
         if (shift && (active == null || e.Key != Key.S)) return;
+        if (e.Key == Key.L)
+        {
+            ShowLibrary();
+            e.Handled = true;
+            return;
+        }
         if (Start.IsVisible)
         {
             switch (e.Key)
@@ -145,6 +152,7 @@ public sealed partial class MainWindow : Window
             case Key.T: ActivateDocument(null); break;
             case Key.W: CloseDocuments([active!]); break;
             case Key.O: OpenDesign(); break;
+            case Key.P: ShowPresets(); break;
             case Key.E: ShowCommand(false); break;
             case Key.I when suggestions.Count > 0: ReviewSuggestions(); break;
             case Key.Z when e.Source is not TextBox: History(false); break;
@@ -199,6 +207,12 @@ public sealed partial class MainWindow : Window
         AppIcon.Data = Geometry.Parse(Icons.GetValueOrDefault(Project.Icon, Icons["terminal"]));
         var prompt = !preview && Project.Fields.Length == 0 && suggestions.Count != 0 ? SuggestionPrompt() : null;
         form = new FormPreview(editor, preview, color, dark, prompt);
+        if (preview && Project.Presets is { Length: > 0 } presets)
+        {
+            var picker = new PresetPicker(editor, presets, ApplyPreset);
+            form.Children.Insert(0, picker);
+            form.ValuesChanged += picker.Refresh;
+        }
         form.SelectToken += Select;
         form.HoverField += HighlightRelated;
         form.ValuesChanged += RefreshValues;
@@ -287,12 +301,13 @@ public sealed partial class MainWindow : Window
         }
         UndoButton.IsEnabled = editor.CanUndo;
         RedoButton.IsEnabled = editor.CanRedo;
+        TemplateMenu.IsEnabled = PresetsMenu.IsEnabled = PresetsButton.IsEnabled = editor.CanUseDesign;
         ExportButton.IsEnabled = JsonButton.IsEnabled = SaveButton.IsEnabled = editor.CanUseDesign;
         Execution.Refresh();
         active!.Observe();
         UpdateCaption();
         if (editor.InputError is { } error) ShowHint(error, error: true);
-        else if (preview) ShowHint("Preview values stay local. Save includes only the design and explicit defaults.");
+        else if (preview) ShowHint("Save a preset to reuse these values. File selections stay local.");
         else if (SelectedId == null) ShowHint("Choose a control in the inspector to turn this argument into a field.");
         else ShowHint("Drag to move a field. Alt + ↑ / ↓ reorders. Alt + ← / → splits or pairs.");
     }

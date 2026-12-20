@@ -28,6 +28,8 @@ public sealed partial class MainWindow
     private string DesignPath(string path)
     {
         var full = Path.GetFullPath(path);
+        if (string.Equals(full, library.FileName, StringComparison.OrdinalIgnoreCase))
+            throw new IOException("This file stores the project library. Choose another file.");
         if (string.Equals(Path.GetDirectoryName(full), recoveryFolder, StringComparison.OrdinalIgnoreCase))
             throw new IOException("Use Restore for recovery copies and save designs outside the recovery folder.");
         return full;

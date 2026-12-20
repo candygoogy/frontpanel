@@ -69,6 +69,14 @@ internal static class ExportReview
             }
         }
 
+        foreach (var preset in project.Presets ?? [])
+        {
+            if (!exact) AddHeader("Preset", "Field", "Value");
+            foreach (var (id, value) in preset.Values)
+                AddValue(exact ? $"Preset · {preset.Name}" : preset.Name, labels[id],
+                    exact ? JsonSerializer.Serialize(value) : Display(value), IsPath(value));
+        }
+
         if (review.Children.Count == (exact ? 1 : 0))
         {
             review.Children.Clear();
@@ -76,7 +84,7 @@ internal static class ExportReview
         }
         hint.Text = hasPath
             ? "Highlighted values look like paths. Export includes the path text only. Check for secrets."
-            : "Check fixed arguments, defaults and options for secrets or local paths.";
+            : "Check fixed arguments, defaults, presets and options for secrets or local paths.";
         hint.Foreground = hasPath ? Warning : Muted;
 
         void AddHeader(string a, string b, string c) =>

@@ -176,6 +176,11 @@ public static class ProjectEmitter
             };
             args.AppendLine($"            {expression},");
         }
+        var presets = project.Presets?.Select(preset =>
+        {
+            var values = preset.Values.Select(pair => $"[{Quote(pair.Key)}] = {Quote(pair.Value)}");
+            return $"new Preset({Quote(preset.Name)}, new() {{ {string.Join(", ", values)} }})";
+        });
         var fields = new StringBuilder();
         foreach (var f in project.Fields)
         {
@@ -202,7 +207,10 @@ public static class ProjectEmitter
                     Fields: [
             {{fields}}        ],
                     Rows: [{{string.Join(", ", project.Rows.Select(Strings))}}])
-                    { Accent = {{(project.Accent == null ? "null" : Quote(project.Accent))}} };
+                    {
+                        Accent = {{(project.Accent == null ? "null" : Quote(project.Accent))}},
+                        Presets = {{(presets == null ? "null" : "[" + string.Join(", ", presets) + "]")}}
+                    };
 
                 public string[] BuildArguments() =>
                     ArgumentBuilder.Build(Design, Design.Fields.ToDictionary(f => f.Id, f => Value(f.Id))).Arguments;
@@ -268,6 +276,8 @@ public static class ProjectEmitter
             var kind = project.Fields[i].Kind;
             code.AppendLine($"        Label{n}.Text = model.Design.Fields[{i}].Label;");
             code.AppendLine($"        AutomationProperties.SetName(Input{n}, Label{n}.Text);");
+            if (project.Presets?.Any(p => p.Values.ContainsKey(project.Fields[i].Id)) == true)
+                code.AppendLine($"        presetInputs.Add(model.Design.Fields[{i}].Id, Input{n});");
             var connect = kind switch
             {
                 "integer" => $$"""

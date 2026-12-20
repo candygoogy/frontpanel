@@ -7,7 +7,7 @@
                       LogicalName="Developer/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../Frontpanel.Core/Project.cs;../Frontpanel.Core/AccentPalette.cs;../Frontpanel.Core/ProjectValidation.cs;../Frontpanel.Core/ArgumentBuilder.cs;../Frontpanel.Core/CommandLine.cs;../Frontpanel.Runtime/OutputBuffer.cs;../Frontpanel.Runtime/ProcessRunner.cs;../Frontpanel.Desktop/RunSession.cs;../Frontpanel.Desktop/ToolSelection.cs"
                       LogicalName="Shared/Runtime/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="../Frontpanel.Desktop/AppAccent.cs;../Frontpanel.Desktop/FormLayout.cs;../Frontpanel.Desktop/FormControls.cs;../Frontpanel.Desktop/FormControls.axaml"
+    <EmbeddedResource Include="../Frontpanel.Desktop/AppAccent.cs;../Frontpanel.Desktop/PresetPicker.cs;../Frontpanel.Desktop/FormLayout.cs;../Frontpanel.Desktop/FormControls.cs;../Frontpanel.Desktop/FormControls.axaml"
                       LogicalName="Shared/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../Frontpanel.Desktop/Program.cs;../Frontpanel.Desktop/Palette.axaml;../Frontpanel.Desktop/App.axaml.cs;../Frontpanel.Desktop/RunPanel.axaml;../Frontpanel.Desktop/RunPanel.axaml.cs"
                       LogicalName="Shared/%(Filename)%(Extension)" />
