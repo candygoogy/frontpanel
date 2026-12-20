@@ -1,2 +1,4 @@
 <Solution>
+  <Project Path="src/Frontpanel.Core/Frontpanel.Core.csproj" />
+  <Project Path="tests/Frontpanel.Tests/Frontpanel.Tests.csproj" />
 </Solution>
