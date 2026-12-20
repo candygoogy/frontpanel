@@ -10,6 +10,7 @@ public sealed partial class MainWindow
     private readonly List<Button> argumentButtons = new();
     private readonly Dictionary<int, string> flags = new();
     private int[] linkedArguments = [];
+    private Dictionary<int, FieldSuggestion> suggestions = [];
 
     private string Flag(int index) => flags.GetValueOrDefault(index, $"#{index + 1}");
 
@@ -20,6 +21,8 @@ public sealed partial class MainWindow
         Tokens.Children.Clear();
         argumentButtons.Clear();
         flags.Clear();
+        SuggestFields.IsVisible = suggestions.Count != 0;
+        SuggestionCount.Text = $"Suggestions ({suggestions.Count})";
         var args = Project.Arguments;
         bool positional = false;
         for (int i = 0; i < args.Length; i++)
@@ -28,13 +31,16 @@ public sealed partial class MainWindow
             var group = new StackPanel { Orientation = Orientation.Horizontal };
             if (args[i] is Argument.Literal { Value: "--" }) positional = true;
             if (!positional && i + 1 < args.Length && args[i] is Argument.Literal flag &&
-                LooksLikeFlag(flag.Value) && CanFollowFlag(args[i + 1]))
+                FieldSuggestions.Pairs(Project.Tool, flag.Value, args[i + 1]))
             {
                 group.Children.Add(CreateToken(i));
                 i++;
                 flags[i] = flag.Value;
             }
 
+            if (args[i] is Argument.Reference { Prefix: { } prefix }) flags[i] = prefix;
+            if (suggestions.TryGetValue(i, out var suggestion) && suggestion.Prefix != null)
+                flags[i] = suggestion.Prefix;
             var value = CreateToken(i);
             group.Children.Add(value);
             var box = new Border { Child = group, Tag = i, Classes = { "argumentGroup" } };
@@ -47,13 +53,6 @@ public sealed partial class MainWindow
             Tokens.Children.Add(box);
         }
     }
-
-    private static bool LooksLikeFlag(string value) =>
-        value.Length > 1 && value[0] == '-' && !char.IsDigit(value[1]) &&
-        value != "--" && !value.Contains('=') && !value.Any(char.IsWhiteSpace);
-
-    private static bool CanFollowFlag(Argument argument) => argument is Argument.Reference ||
-        argument is Argument.Literal literal && literal.Value != "--" && !LooksLikeFlag(literal.Value);
 
     private void RevealArgument()
     {

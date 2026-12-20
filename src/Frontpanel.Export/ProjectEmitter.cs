@@ -169,6 +169,7 @@ public static class ProjectEmitter
             var expression = arg switch
             {
                 Argument.Literal l => $"new Argument.Literal({Quote(l.Value)})",
+                Argument.Reference { Prefix: { } prefix } r => $"new Argument.Reference({Quote(r.Field)}, {Quote(prefix)})",
                 Argument.Reference r => $"new Argument.Reference({Quote(r.Field)})",
                 Argument.Conditional c => $"new Argument.Conditional({Quote(c.When)}, {Strings(c.Tokens)})",
                 _ => throw new InvalidOperationException()

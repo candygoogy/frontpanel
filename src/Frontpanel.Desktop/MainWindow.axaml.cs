@@ -40,6 +40,7 @@ public sealed partial class MainWindow : Window
         Start.Open += OpenDesign;
         Opened += (_, _) => Start.CommandInput.Focus();
         NewCommand.Click += (_, _) => ShowCommand(true);
+        SuggestFields.Click += (_, _) => ReviewSuggestions();
         EditCommand.Click += (_, _) => ShowCommand(false);
         NextArgument.Click += (_, _) => SelectNextArgument();
         Tokens.SizeChanged += (_, _) => RevealArgument();
@@ -145,6 +146,7 @@ public sealed partial class MainWindow : Window
             case Key.W: CloseDocuments([active!]); break;
             case Key.O: OpenDesign(); break;
             case Key.E: ShowCommand(false); break;
+            case Key.I when suggestions.Count > 0: ReviewSuggestions(); break;
             case Key.Z when e.Source is not TextBox: History(false); break;
             case Key.Y when e.Source is not TextBox: History(true); break;
             default: return;
@@ -181,6 +183,7 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(AppTitle, Project.Name);
         ToolName.Text = ">_ " + Project.Tool;
         ToolTip.SetTip(ToolName, Project.Tool);
+        suggestions = FieldSuggestions.Find(Project).ToDictionary(s => s.Index);
         RefreshForm();
 
         BuildCommandStrip();
@@ -194,7 +197,8 @@ public sealed partial class MainWindow : Window
         var color = AppAccent.Apply(FormTheme, Project.Accent, dark);
         AppIcon.Foreground = color;
         AppIcon.Data = Geometry.Parse(Icons.GetValueOrDefault(Project.Icon, Icons["terminal"]));
-        form = new FormPreview(editor, preview, color, dark);
+        var prompt = !preview && Project.Fields.Length == 0 && suggestions.Count != 0 ? SuggestionPrompt() : null;
+        form = new FormPreview(editor, preview, color, dark, prompt);
         form.SelectToken += Select;
         form.HoverField += HighlightRelated;
         form.ValuesChanged += RefreshValues;
@@ -265,7 +269,7 @@ public sealed partial class MainWindow : Window
             bool off = Project.Arguments[index] is Argument.Conditional c && editor.Value(c.When) == "false";
             var display = Project.Arguments[index] is Argument.Reference reference &&
                 Project.Fields.Any(f => f.Id == reference.Field && f.Kind is "openFile" or "saveFile")
-                ? Path.GetFileName(text) : text;
+                ? reference.Prefix + Path.GetFileName(editor.Value(reference.Field)) : text;
             token.Content = text == "" ? "\"\"" : string.IsNullOrEmpty(display) ? text : display;
             token.Opacity = off ? 0.5 : 1;
             ToolTip.SetTip(token, off ? "Switch off. Omitted from the command." : $"Argument {index + 1}  {text}");
@@ -338,21 +342,26 @@ public sealed partial class MainWindow : Window
         int index = selected;
         var id = SelectedId;
         var field = Project.Fields.FirstOrDefault(f => f.Id == id);
-        var token = editor.Token(index);
+        var hint = suggestions.GetValueOrDefault(index);
+        var prefix = hint?.Prefix;
+        string CurrentValue() => Project.Arguments[index] is Argument.Reference reference
+            ? editor.Value(reference.Field) : editor.Token(index)[(prefix?.Length ?? 0)..];
+        var token = CurrentValue();
         bool numeric = int.TryParse(token, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int n);
-        var suggested = numeric ? "integer" : token.StartsWith('-') ? "checkbox" : Path.HasExtension(token) ? "openFile" : "text";
+        var suggested = hint?.Field.Kind ?? (numeric ? "integer" : token.StartsWith('-') ? "checkbox"
+            : Path.HasExtension(token) ? "openFile" : "text");
         InspectorIcon.Content = FieldIcon(field?.Kind ?? suggested);
         InspectorTitle.Text = field?.Label ?? "New field";
         ArgumentInfo.Text = $"{Flag(index)}   ·   Argument {index + 1}";
         ShowLinkedArguments(id);
         var kind = new ComboBox { ItemsSource = Labels, SelectedIndex = Array.IndexOf(Kinds, field?.Kind ?? suggested) };
-        var label = Input("Label", field?.Label ?? $"Field {index + 1}");
+        var label = Input("Label", field?.Label ?? hint?.Field.Label ?? $"Field {index + 1}");
         controls.Add(Labeled("Control", kind));
         var details = new StackPanel { Spacing = 10 };
         controls.Add(details);
-        var min = new TextBox { Text = (field?.Min ?? Math.Min(0, n)).ToString(CultureInfo.InvariantCulture) };
-        var max = new TextBox { Text = (field?.Max ?? Math.Max(100, n)).ToString(CultureInfo.InvariantCulture) };
-        var options = new TextBox { Text = string.Join(Environment.NewLine, field?.Options ?? [token]),
+        var min = new TextBox { Text = (field?.Min ?? hint?.Field.Min ?? Math.Min(0, n)).ToString(CultureInfo.InvariantCulture) };
+        var max = new TextBox { Text = (field?.Max ?? hint?.Field.Max ?? Math.Max(100, n)).ToString(CultureInfo.InvariantCulture) };
+        var options = new TextBox { Text = string.Join(Environment.NewLine, field?.Options ?? hint?.Field.Options ?? [token]),
             AcceptsReturn = true, MinHeight = 80, MaxHeight = 150, TextWrapping = TextWrapping.Wrap };
         var initial = new TextBox { Text = field?.Default.ValueKind switch
         {
@@ -424,7 +433,7 @@ public sealed partial class MainWindow : Window
                         throw new FormatException("Remove duplicate options. Put each choice on its own line.");
                     if (defaultText != "" && !choices.Contains(defaultText))
                         throw new FormatException("Use a listed option as the default or clear the default.");
-                    if (!choices.Contains(editor.Token(index)))
+                    if (!choices.Contains(CurrentValue()))
                         throw new FormatException("Keep the current value in Options or change the preview value first.");
                 }
                 int? defaultNumber = null;
@@ -433,7 +442,7 @@ public sealed partial class MainWindow : Window
                     if (defaultText != "") defaultNumber = ParseNumber(defaultText, "Default value");
                     if (defaultNumber < minimum || defaultNumber > maximum)
                         throw new FormatException($"Set the default between {minimum} and {maximum} or clear it.");
-                    int current = ParseNumber(editor.Token(index), "Current value");
+                    int current = ParseNumber(CurrentValue(), "Current value");
                     if (current < minimum || current > maximum)
                         throw new FormatException($"Include the current value ({current}) in the range or change it in the preview.");
                 }
@@ -445,7 +454,7 @@ public sealed partial class MainWindow : Window
                     _ => JsonSerializer.SerializeToElement(defaultText)
                 };
                 var next = new Field(name, type, label.Text, minimum, maximum, choices, defaultValue);
-                editor.Bind(index, next, edit);
+                editor.Bind(index, next, edit, prefix);
                 if (edit == null)
                 {
                     RenderEditor();

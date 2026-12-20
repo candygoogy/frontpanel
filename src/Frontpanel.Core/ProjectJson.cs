@@ -47,7 +47,7 @@ public static class ProjectJson
             if (reader.TokenType != JsonTokenType.StartObject)
                 throw new JsonException("Expected a literal, field reference or conditional group.");
 
-            string? field = null, when = null;
+            string? field = null, prefix = null, when = null;
             string[]? tokens = null;
             while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
             {
@@ -57,6 +57,9 @@ public static class ProjectJson
                 {
                     case "field" when field is null && reader.TokenType == JsonTokenType.String:
                         field = reader.GetString();
+                        break;
+                    case "prefix" when prefix is null && reader.TokenType == JsonTokenType.String:
+                        prefix = reader.GetString();
                         break;
                     case "when" when when is null && reader.TokenType == JsonTokenType.String:
                         when = reader.GetString();
@@ -71,8 +74,8 @@ public static class ProjectJson
 
             return (field, when, tokens) switch
             {
-                (not null, null, null) => new Argument.Reference(field),
-                (null, not null, not null) => new Argument.Conditional(when, tokens),
+                (not null, null, null) => new Argument.Reference(field, prefix),
+                (null, not null, not null) when prefix == null => new Argument.Conditional(when, tokens),
                 _ => throw new JsonException("Expected a field reference or conditional group.")
             };
         }
@@ -87,6 +90,7 @@ public static class ProjectJson
                 case Argument.Reference reference:
                     writer.WriteStartObject();
                     writer.WriteString("field", reference.Field);
+                    if (reference.Prefix != null) writer.WriteString("prefix", reference.Prefix);
                     writer.WriteEndObject();
                     break;
                 case Argument.Conditional group:

@@ -104,6 +104,10 @@
             <WrapPanel x:Name="Tokens" ItemHeight="30" ItemSpacing="7" LineSpacing="6" Margin="0,0,10,0"/>
           </ScrollViewer>
           <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Top">
+            <Button Classes="flat" x:Name="SuggestFields" ToolTip.Tip="Review suggested fields (Ctrl+I)"
+                    AutomationProperties.Name="Review suggested fields" IsVisible="False">
+              <TextBlock x:Name="SuggestionCount" Foreground="#78e7c4" VerticalAlignment="Center"/>
+            </Button>
             <Button Classes="flat" x:Name="EditCommand" ToolTip.Tip="Edit command (Ctrl+E)" AutomationProperties.Name="Edit command">
               <StackPanel Orientation="Horizontal" Spacing="7">
                 <Path Classes="glyph" Data="M2 12L12 2Q14 0 16 2Q18 4 16 6L6 16L1 17Z M11 3L15 7"/>

@@ -19,6 +19,17 @@ public static class CommandLine
 {
     private const string Operators = "|&<>;^()`";
 
+    public static string? OptionPrefix(string token)
+    {
+        int start = token.StartsWith("--", StringComparison.Ordinal) ? 2 : 1;
+        if (token.Length <= start || token[0] is not ('-' or '/') || !char.IsAsciiLetter(token[start])) return null;
+        int split = token.IndexOf(token[0] == '/' ? ':' : '=');
+        if (split <= start) return null;
+        for (int i = start + 1; i < split; i++)
+            if (!char.IsAsciiLetterOrDigit(token[i]) && token[i] is not ('-' or '_' or '.' or ':')) return null;
+        return token[..(split + 1)];
+    }
+
     public static Command Parse(string text)
     {
         int position = 0;

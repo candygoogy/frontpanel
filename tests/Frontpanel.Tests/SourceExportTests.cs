@@ -100,6 +100,25 @@ public sealed class SourceExportTests
     }
 
     [TestMethod]
+    public async Task SuggestedAttachedOptionsSurviveGeneratedBuildAndRealArgv()
+    {
+        var editor = new Desktop.EditorSession();
+        editor.Import("probe convert --tag=local --tag=other --gain=-3 /out:preview.txt --verbose -- --fixed");
+        editor.ApplySuggestions([1, 2, 3, 4, 5], true);
+        var tree = ProjectEmitter.Emit(editor.Design);
+        await SourceExporter.ExportAsync(tree, Target, default);
+        await RunExportedTests();
+        await Verify(Target, ["convert", "--tag=a b", "--tag=", "--gain=-2", "/out:final file.txt",
+            "--verbose", "--", "--fixed"], "Tag", model =>
+        {
+            Set(model, 1, "a b");
+            Set(model, 2, "");
+            Set(model, 3, -2);
+            Set(model, 4, "final file.txt");
+        });
+    }
+
+    [TestMethod]
     public async Task RepeatedArgumentsAndLiteralTestDataCompile()
     {
         const string literal = "\"\u0026 {Binding Name} $(Property) ../escape __CASES__";

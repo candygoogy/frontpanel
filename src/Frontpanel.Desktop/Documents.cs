@@ -90,6 +90,7 @@ public sealed partial class MainWindow
             form = null!;
             Tokens.Children.Clear();
             argumentButtons.Clear();
+            suggestions.Clear();
             Layers.Children.Clear();
             Settings.Children.Clear();
             selected = -1;

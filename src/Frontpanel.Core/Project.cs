@@ -13,7 +13,8 @@ public sealed record Project(int Version, string Name, string Icon, string Theme
 public abstract record Argument
 {
     public sealed record Literal(string Value) : Argument;
-    public sealed record Reference(string Field) : Argument;
+    // Prefix keeps an attached option and its editable value in one argv entry.
+    public sealed record Reference(string Field, string? Prefix = null) : Argument;
     public sealed record Conditional(string When, string[] Tokens) : Argument;
 }
 

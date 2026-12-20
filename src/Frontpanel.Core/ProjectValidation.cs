@@ -47,7 +47,8 @@ public static class ProjectValidation
             bool valid = project.Arguments[i] switch
             {
                 Argument.Literal literal => IsToken(literal.Value),
-                Argument.Reference reference => reference.Field != null && fields.ContainsKey(reference.Field),
+                Argument.Reference reference => reference.Field != null && fields.ContainsKey(reference.Field) &&
+                    (reference.Prefix == null || CommandLine.OptionPrefix(reference.Prefix) == reference.Prefix),
                 Argument.Conditional group => group.When != null && fields.TryGetValue(group.When, out var field) &&
                     field.Kind == "checkbox" && group.Tokens is { Length: > 0 } && group.Tokens.All(IsToken),
                 _ => false

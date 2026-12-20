@@ -664,6 +664,74 @@ public sealed class NativeEditorTests
     });
 
     [TestMethod]
+    public Task SuggestedFieldsAreOptionalSelectiveAndUndoable() => InStudio(window =>
+    {
+        var start = Find<StartScreen>(window, "Start");
+        start.FindControl<TextBox>("CommandInput")!.Text =
+            "ffmpeg -i \"input clip.mp4\" -c:v libx264 -crf 23 -preset medium demo.mp4";
+        Layout(window);
+        Assert.Contains("5 suggestions", start.FindControl<TextBlock>("ArgumentCount")!.Text!);
+        Press(window, PhysicalKey.Enter, RawInputModifiers.Control);
+        Assert.AreEqual("0", Find<TextBlock>(window, "FieldCount").Text);
+        Assert.IsTrue(Token(window, 1).Classes.Contains("active"));
+        Click(window, All<Button>(window).Single(b => Equals(b.Content, "Review fields")));
+        Answer(window.OwnedWindows.Single(), "Cancel");
+        Layout(window);
+        Assert.IsFalse(Find<Button>(window, "UndoButton").IsEnabled);
+        Press(window, PhysicalKey.I, RawInputModifiers.Control);
+        var dialog = window.OwnedWindows.Single();
+        Layout(dialog);
+        var checks = All<CheckBox>(dialog).Where(c => c.Tag is int).ToArray();
+        Assert.AreEqual(5, checks.Length);
+        Assert.IsTrue(checks.All(c => c.IsChecked == true));
+        var all = All<CheckBox>(dialog).Single(c => Equals(c.Content, "Select all"));
+        void Toggle(CheckBox check)
+        {
+            check.Focus();
+            Press(dialog, PhysicalKey.Space);
+        }
+        Toggle(all);
+        Assert.IsTrue(checks.All(c => c.IsChecked == false));
+        Assert.IsFalse(All<Button>(dialog).Single(b => Equals(b.Content, "Add 0 fields")).IsEnabled);
+        Toggle(all);
+        Toggle(checks[3]);
+        Answer(dialog, "Add 4 fields");
+        Layout(window);
+        Assert.AreEqual("4", Find<TextBlock>(window, "FieldCount").Text);
+        Assert.AreEqual(51d, All<Slider>(window).Single().Maximum);
+        Assert.IsFalse(Token(window, 7).Classes.Contains("bound"));
+        Assert.AreEqual("Suggestions (1)", Find<TextBlock>(window, "SuggestionCount").Text);
+        Click(window, Find<Button>(window, "UndoButton"));
+        Assert.AreEqual("0", Find<TextBlock>(window, "FieldCount").Text);
+        Click(window, Find<Button>(window, "RedoButton"));
+        Assert.AreEqual("4", Find<TextBlock>(window, "FieldCount").Text);
+        Assert.IsFalse(All<RunPanel>(window).Single().IsRunning);
+    }, start: true);
+
+    [TestMethod]
+    public Task AttachedOptionUsesOnlyTheEditableValueInTheInspector() => InStudio(window =>
+    {
+        Submit(window, "NewCommand", "probe --gain=-3 --tag=alpha /out:result.txt");
+        Click(window, Token(window, 0));
+        Assert.IsNotNull(Setting(window, "Gain"));
+        Click(window, All<Button>(window).Single(b => Equals(b.Content, "Bind field")));
+        All<Slider>(window).Single().Value = 15;
+        Layout(window);
+        Assert.AreEqual("--gain=15", Token(window, 0).Content);
+        Click(window, Find<Button>(window, "SuggestFields"));
+        Answer(window.OwnedWindows.Single(), "Add 2 fields");
+        Layout(window);
+        Assert.AreEqual("3", Find<TextBlock>(window, "FieldCount").Text);
+        Assert.IsFalse(Find<Button>(window, "SuggestFields").IsVisible);
+        Click(window, Find<Button>(window, "ExportButton"));
+        var export = window.OwnedWindows.Single();
+        Layout(export);
+        Assert.IsTrue(All<SelectableTextBlock>(export).Any(t => t.Text == "--gain="));
+        Assert.IsFalse(All<SelectableTextBlock>(export).Any(t => t.Text == "alpha" || t.Text == "result.txt"));
+        export.Close();
+    });
+
+    [TestMethod]
     public Task PasteBindAndEditSlider() => InStudio(window =>
     {
         const string video = "ffmpeg -i input.mp4 -c:v libx264 -crf 23 -preset medium output.mp4";

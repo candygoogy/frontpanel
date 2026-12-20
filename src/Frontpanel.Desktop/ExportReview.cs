@@ -31,6 +31,11 @@ internal static class ExportReview
         {
             if (exact && argument is Argument.Literal literal)
                 AddValue("Fixed", "", JsonSerializer.Serialize(literal.Value), IsPath(literal.Value));
+            if (argument is Argument.Reference { Prefix: { } prefix } reference)
+            {
+                if (exact) AddValue("Prefix", labels[reference.Field], JsonSerializer.Serialize(prefix), false);
+                else AddGroup($"Prefix · {labels[reference.Field]}", [prefix]);
+            }
             if (argument is Argument.Conditional group)
             {
                 string label = labels[group.When];

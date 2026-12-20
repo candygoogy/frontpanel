@@ -41,7 +41,7 @@ internal sealed class FormPreview : StackPanel
     public event Action<string>? Moved;
     public event Action<string>? Error;
 
-    public FormPreview(EditorSession session, bool preview, IBrush accent, bool dark)
+    public FormPreview(EditorSession session, bool preview, IBrush accent, bool dark, Control? prompt = null)
     {
         highlight = Brush.Parse(dark ? "#65c8aa" : "#3855e5");
         this.session = session;
@@ -58,7 +58,7 @@ internal sealed class FormPreview : StackPanel
             body.Children.Add(row);
         }
         if (rows.Length == 0)
-            body.Children.Add(new TextBlock
+            body.Children.Add(prompt ?? new TextBlock
             {
                 Text = preview ? "No fields yet." : "Select an argument above to turn it into a form field.",
                 Margin = new Thickness(16, 24), TextWrapping = TextWrapping.Wrap, Classes = { "note" }

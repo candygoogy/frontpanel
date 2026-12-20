@@ -29,7 +29,7 @@ public static class ArgumentBuilder
                     args.Add(literal.Value);
                     break;
                 case Argument.Reference reference:
-                    args.Add(resolved[reference.Field]);
+                    args.Add(reference.Prefix + resolved[reference.Field]);
                     break;
                 case Argument.Conditional group when resolved[group.When] == "true":
                     args.AddRange(group.Tokens);

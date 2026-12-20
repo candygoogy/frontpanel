@@ -61,11 +61,16 @@ public sealed class EditorSession : RunSource
     public override string Value(string id) => current.Values[id];
     public string CommandText => CommandLine.Format(new(current.Tool, Preview?.Arguments ?? DisplayArguments()));
 
-    public void LoadExample()
+    internal static Project VideoExample()
     {
         using var resource = typeof(EditorSession).Assembly.GetManifestResourceStream("VideoCompressor")!;
         using var reader = new StreamReader(resource);
-        var project = ProjectJson.Read(reader.ReadToEnd()) with { Theme = "dark" };
+        return ProjectJson.Read(reader.ReadToEnd()) with { Theme = "dark" };
+    }
+
+    public void LoadExample()
+    {
+        var project = VideoExample();
         var values = project.Fields.ToDictionary(f => f.Id, f => f.Default.ToString());
         values["input"] = "input.mp4";
         values["output"] = "output.mp4";
@@ -78,9 +83,37 @@ public sealed class EditorSession : RunSource
     public void Import(string text)
     {
         var command = CommandLine.Parse(text);
-        var project = new Project(1, command.PortableTool, "terminal", "dark", command.PortableTool,
-            Literals(command), [], []);
-        Commit(new(project, new(), command.Tool));
+        Commit(new(ImportedDesign(command), new(), command.Tool));
+    }
+
+    internal static Project ImportedDesign(Command command) =>
+        new(1, command.PortableTool, "terminal", "dark", command.PortableTool, Literals(command), [], []);
+
+    internal void ApplySuggestions(IEnumerable<int> selected, bool keepDefaults)
+    {
+        var indexes = selected.ToHashSet();
+        if (indexes.Count == 0) return;
+        var suggestions = FieldSuggestions.Find(Design).Where(s => indexes.Contains(s.Index)).ToArray();
+        if (suggestions.Length != indexes.Count)
+            throw new FormatException("The arguments changed. Review suggestions again.");
+
+        var args = Design.Arguments.ToArray();
+        var values = new Dictionary<string, string>(current.Values);
+        var fields = Design.Fields.ToList();
+        var rows = Design.Rows.ToList();
+        foreach (var item in suggestions)
+        {
+            var field = keepDefaults ? item.Field : item.Field with { Default = default };
+            string token = ((Argument.Literal)args[item.Index]).Value;
+            bool toggle = field.Kind == "checkbox";
+            args[item.Index] = toggle ? new Argument.Conditional(field.Id, [token])
+                : new Argument.Reference(field.Id, item.Prefix);
+            values.Add(field.Id, toggle ? "true" : token[(item.Prefix?.Length ?? 0)..]);
+            fields.Add(field);
+            rows.Add([field.Id]);
+        }
+        var project = Design with { Arguments = args, Fields = fields.ToArray(), Rows = rows.ToArray() };
+        Commit(new(project, values, current.Tool));
     }
 
     public static string? Binding(Argument argument) => argument switch
@@ -95,7 +128,7 @@ public sealed class EditorSession : RunSource
     public string Token(int index) => Design.Arguments[index] switch
     {
         Argument.Literal literal => literal.Value,
-        Argument.Reference r => Value(r.Field),
+        Argument.Reference r => r.Prefix + Value(r.Field),
         Argument.Conditional c => string.Join(" ", c.Tokens),
         _ => throw new InvalidOperationException()
     };
@@ -108,12 +141,19 @@ public sealed class EditorSession : RunSource
 
     private bool IsShared(string id) => Design.Arguments.Count(a => Binding(a) == id) > 1;
 
-    public void Bind(int argumentIndex, Field field, object? edit = null)
+    public void Bind(int argumentIndex, Field field, object? edit = null, string? prefix = null)
     {
         var id = Binding(Design.Arguments[argumentIndex]);
         if (id != null && id != field.Id)
             throw new ArgumentException("Editing a control must preserve its field ID.");
         var token = Token(argumentIndex);
+        if (Design.Arguments[argumentIndex] is Argument.Reference reference) prefix = reference.Prefix;
+        if (prefix != null)
+        {
+            if (field.Kind == "checkbox" || !token.StartsWith(prefix, StringComparison.Ordinal))
+                throw new FormatException("Unbind this option before turning the whole argument into a switch.");
+            token = token[prefix.Length..];
+        }
         var args = Design.Arguments.ToArray();
         var values = new Dictionary<string, string>(current.Values);
         var previousKind = id == null ? null : Design.Fields.Single(f => f.Id == id).Kind;
@@ -128,7 +168,7 @@ public sealed class EditorSession : RunSource
         }
         else if (field.Kind != "checkbox")
         {
-            args[argumentIndex] = new Argument.Reference(field.Id);
+            args[argumentIndex] = new Argument.Reference(field.Id, prefix);
             values[field.Id] = token;
         }
         var project = Design with
@@ -209,7 +249,7 @@ public sealed class EditorSession : RunSource
             {
                 if (prior[i] == next.Arguments[i]) continue;
                 if (args[expanded[i]] is Argument.Reference reference)
-                    values[reference.Field] = next.Arguments[i];
+                    values[reference.Field] = next.Arguments[i][(reference.Prefix?.Length ?? 0)..];
                 else
                     args[expanded[i]] = new Argument.Literal(next.Arguments[i]);
             }
@@ -234,7 +274,10 @@ public sealed class EditorSession : RunSource
             if (oldValues.ContainsKey(next[i]) || newValues.ContainsKey(prior[i]) ||
                 oldValues[prior[i]] > 1 || newValues[next[i]] > 1 ||
                 Design.Arguments[active[i]] is Argument.Conditional ||
-                (prior[i].StartsWith('-') && i + 1 < next.Length && Binding(Design.Arguments[active[i + 1]]) != null))
+                (Design.Arguments[active[i]] is Argument.Reference { Prefix: { } prefix } &&
+                    !next[i].StartsWith(prefix, StringComparison.Ordinal)) ||
+                (Design.Arguments[active[i]] is Argument.Literal && prior[i].StartsWith('-') && i + 1 < next.Length &&
+                    Binding(Design.Arguments[active[i + 1]]) != null))
                 return true;
         }
         return false;
@@ -251,6 +294,7 @@ public sealed class EditorSession : RunSource
     private void ApplyMapping(Command command, Dictionary<string, int> assignments)
     {
         var args = Literals(command);
+        int separator = Array.IndexOf(command.Arguments, "--");
         var values = new Dictionary<string, string>();
         foreach (var field in Design.Fields)
         {
@@ -259,10 +303,14 @@ public sealed class EditorSession : RunSource
             if (index == -1) continue;
             if (args[index] is not Argument.Literal literal)
                 throw new ProjectValidationException(field.Id, "This argument is already assigned.");
-            bool conditional = Design.Arguments[Position(field.Id)] is Argument.Conditional;
+            var original = Design.Arguments[Position(field.Id)];
+            bool conditional = original is Argument.Conditional;
+            // An explicit remap may change --size 10 into --size=10 or the reverse.
+            var prefix = !conditional && (separator < 0 || index < separator)
+                ? CommandLine.OptionPrefix(literal.Value) : null;
             args[index] = conditional
-                ? new Argument.Conditional(field.Id, [literal.Value]) : new Argument.Reference(field.Id);
-            values.Add(field.Id, conditional ? "true" : literal.Value);
+                ? new Argument.Conditional(field.Id, [literal.Value]) : new Argument.Reference(field.Id, prefix);
+            values.Add(field.Id, conditional ? "true" : literal.Value[(prefix?.Length ?? 0)..]);
         }
         var project = KeepFields(Design with { Tool = command.PortableTool, Arguments = args }, values);
         Commit(new(project, values, command.Tool));
