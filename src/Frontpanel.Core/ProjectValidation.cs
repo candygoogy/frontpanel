@@ -105,7 +105,7 @@ public static class ProjectValidation
 
     private static bool IsToken(string value) => value != null && value.IndexOfAny(['\0', '\r', '\n']) < 0;
 
-    private static void ValidateField(Field field)
+    public static void ValidateField(Field field)
     {
         RequireName(field.Label, field.Id);
         if (field.Kind is not ("integer" or "choice" or "text" or "checkbox" or "openFile" or "saveFile"))

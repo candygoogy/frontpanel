@@ -25,7 +25,7 @@ internal sealed class StudioDocument
         FileName = fileName;
         if (fileName != null || example) SavedJson = ProjectJson.Write(editor.Design);
         Selection = example ? editor.Position("quality") : editor.Design.Fields.FirstOrDefault() is { } field
-            ? editor.Position(field.Id) : FieldSuggestions.Find(editor.Design).FirstOrDefault(s => s.Recommended)?.Index
+            ? editor.Position(field.Id) : editor.Suggestions().FirstOrDefault(s => s.Recommended)?.Index
                 ?? (editor.Design.Arguments.Length > 0 ? 0 : -1);
     }
 

@@ -196,7 +196,7 @@ public sealed partial class MainWindow : Window
         ToolTip.SetTip(AppTitle, Project.Name);
         ToolName.Text = ">_ " + Project.Tool;
         ToolTip.SetTip(ToolName, Project.Tool);
-        suggestions = FieldSuggestions.Find(Project).ToDictionary(s => s.Index);
+        suggestions = editor.Suggestions().ToDictionary(s => s.Index);
         RefreshForm();
 
         BuildCommandStrip();
@@ -306,6 +306,7 @@ public sealed partial class MainWindow : Window
         }
         UndoButton.IsEnabled = editor.CanUndo;
         RedoButton.IsEnabled = editor.CanRedo;
+        ProfileMenu.IsEnabled = editor.CanUseDesign;
         TemplateMenu.IsEnabled = PresetsMenu.IsEnabled = PresetsButton.IsEnabled = editor.CanUseDesign;
         ExportButton.IsEnabled = JsonButton.IsEnabled = SaveButton.IsEnabled = editor.CanUseDesign;
         Execution.Refresh();

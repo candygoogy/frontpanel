@@ -41,15 +41,29 @@ internal static partial class FieldSuggestions
         };
     }
 
-    public static bool Pairs(string tool, string flag, Argument next) => ProfilePair(tool, flag) ??
-        (IsFlag(flag) && !Switch(tool, flag) && (next is Argument.Reference { Prefix: null } ||
-        next is Argument.Literal literal && literal.Value != "--" && !IsFlag(literal.Value) &&
-        CommandLine.OptionPrefix(literal.Value) == null));
+    internal static bool PrivateOption(string option)
+    {
+        string key = option.TrimStart('-', '/').ToLowerInvariant().Replace('_', '-');
+        return key is "password" or "passwd" or "token" or "api-key" or "secret" or "authorization" or "pin" ||
+            key.EndsWith("-token", StringComparison.Ordinal) || key.EndsWith("-password", StringComparison.Ordinal);
+    }
 
-    public static List<FieldSuggestion> Find(Project design)
+    public static bool Pairs(string tool, string flag, Argument next, IReadOnlyDictionary<string, ToolRule>? rules = null)
+    {
+        if (ProfilePair(tool, flag) is { } known) return known;
+        var rule = rules?.GetValueOrDefault(flag);
+        bool takesValue = rule != null ? rule.Kind != "checkbox" : IsFlag(flag) && !Switch(tool, flag);
+        if (!takesValue) return false;
+        return next is Argument.Reference { Prefix: null } ||
+            next is Argument.Literal literal && literal.Value != "--" && !IsFlag(literal.Value) &&
+            rules?.ContainsKey(literal.Value) != true && CommandLine.OptionPrefix(literal.Value) == null;
+    }
+
+    public static List<FieldSuggestion> Find(Project design, ToolProfiles? profiles = null)
     {
         var result = new List<FieldSuggestion>();
         var args = design.Arguments;
+        var rules = profiles?.For(design.Tool);
         bool video = IsFfmpeg(design.Tool);
         var ids = design.Fields.Select(f => f.Id).ToHashSet();
         var labels = design.Fields.Select(f => f.Label).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -92,12 +106,16 @@ internal static partial class FieldSuggestions
             {
                 Add(i, prefix[..^1], token[prefix.Length..], prefix);
             }
-            else if (IsFlag(token))
+            else if (IsFlag(token) || rules?.ContainsKey(token) == true)
             {
                 if (video && token == "-i") hasInput = true;
-                if (i + 1 < args.Length && Pairs(design.Tool, token, args[i + 1]))
+                if (i + 1 < args.Length && Pairs(design.Tool, token, args[i + 1], rules))
                 {
                     if (args[++i] is Argument.Literal value) Add(i, token, value.Value);
+                }
+                else if (rules?.GetValueOrDefault(token) is { } rule)
+                {
+                    if (rule.Kind == "checkbox") Add(i, token, token, toggle: true);
                 }
                 else if (Switch(design.Tool, token) || token.StartsWith("--", StringComparison.Ordinal) ||
                     token.Length == 2 && char.IsAsciiLetter(token[1]))
@@ -116,8 +134,25 @@ internal static partial class FieldSuggestions
             string label = words.Length == 0 ? $"Argument {index + 1}" : char.ToUpperInvariant(words[0]) + words[1..];
             var key = name.ToLowerInvariant();
             var videoOption = video ? VideoOption(option) : null;
-            bool hidden = key is "password" or "passwd" or "token" or "api-key" or "secret" or "authorization" or "pin" ||
-                key.EndsWith("-token", StringComparison.Ordinal) || key.EndsWith("-password", StringComparison.Ordinal);
+            bool hidden = option != null && PrivateOption(option);
+            if (!hidden && option != null && rules?.GetValueOrDefault(option) is { } custom)
+            {
+                if (toggle != (custom.Kind == "checkbox") ||
+                    (custom.Kind is "openFile" or "saveFile" && !FileCandidate(value))) return;
+                var field = custom.Field;
+                // Keep an incompatible value literal. Never clamp, reformat or substitute it.
+                try { if (!toggle && ProjectValidation.Normalize(field, value) != value) return; }
+                catch (ProjectValidationException) { return; }
+                var saved = custom.Kind switch
+                {
+                    "integer" => JsonSerializer.SerializeToElement(int.Parse(value, CultureInfo.InvariantCulture)),
+                    "choice" => JsonSerializer.SerializeToElement(value),
+                    "checkbox" => JsonSerializer.SerializeToElement(true),
+                    _ => default
+                };
+                Append(index, option, prefix, value, field with { Default = saved }, true, "Tool profile");
+                return;
+            }
             bool recommended = true;
             string kind = "text", explanation = "Option value";
             int? min = null, max = null;

@@ -46,6 +46,7 @@
                   <MenuItem x:Name="SaveMenu" Header="Save" InputGesture="Ctrl+S"/>
                   <MenuItem x:Name="SaveAs" Header="Save as…" InputGesture="Ctrl+Shift+S"/>
                   <MenuItem x:Name="TemplateMenu" Header="Save as template…"/>
+                  <MenuItem x:Name="ProfileMenu" Header="Tool profile…"/>
                   <MenuItem x:Name="PresetsMenu" Header="Presets…" InputGesture="Ctrl+P"/>
                   <MenuItem x:Name="StartMenu" Header="Start screen" InputGesture="Ctrl+T"/>
                   <MenuItem x:Name="CloseTab" Header="Close tab" InputGesture="Ctrl+W"/>

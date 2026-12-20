@@ -29,7 +29,7 @@ public sealed partial class MainWindow
     {
         var full = Path.GetFullPath(path);
         if (string.Equals(Path.GetDirectoryName(full), Path.GetDirectoryName(library.FileName), StringComparison.OrdinalIgnoreCase)
-            && Path.GetFileName(full).ToLowerInvariant() is "library.json" or "sdk.json" or "executable.json" or "recent.json")
+            && Path.GetFileName(full).ToLowerInvariant() is "library.json" or "profiles.json" or "sdk.json" or "executable.json" or "recent.json")
             throw new IOException("This file stores Studio settings. Choose another file.");
         if (string.Equals(Path.GetDirectoryName(full), recoveryFolder, StringComparison.OrdinalIgnoreCase))
             throw new IOException("Use Restore for recovery copies and save designs outside the recovery folder.");

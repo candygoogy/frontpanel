@@ -169,7 +169,7 @@ public sealed class NativeEditorTests
     public Task ProfileFilesCannotBeReplacedBySaveAs() => InStudio(window =>
     {
         Directory.CreateDirectory(Profile);
-        foreach (var name in new[] { "sdk.json", "executable.json", "recent.json", "library.json" })
+        foreach (var name in new[] { "sdk.json", "executable.json", "recent.json", "library.json", "profiles.json" })
         {
             var path = Path.Combine(Profile, name);
             File.WriteAllText(path, "preserve");
@@ -757,6 +757,107 @@ public sealed class NativeEditorTests
         Click(window, Find<Button>(window, "RedoButton"));
         Assert.IsTrue(Label("Compression quality"));
     });
+
+    private static Window ProfileDialog(MainWindow window)
+    {
+        Find<MenuItem>(window, "ProfileMenu").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+        Layout(window);
+        var dialog = window.OwnedWindows.Single();
+        Layout(dialog);
+        return dialog;
+    }
+
+    [TestMethod]
+    public async Task DamagedToolProfilesLeaveOrdinaryImportAvailable()
+    {
+        using var home = new TestProfile();
+        string file = Path.Combine(home.Path, "profiles.json");
+        File.WriteAllText(file, "{broken");
+        await InStudio(window =>
+        {
+            var start = Find<StartScreen>(window, "Start");
+            Assert.Contains("profiles.json", start.FindControl<TextBlock>("Problem")!.Text!);
+            start.FindControl<TextBox>("CommandInput")!.Text = "probe --gain 12";
+            Layout(window);
+            Press(window, PhysicalKey.Enter, RawInputModifiers.Control);
+            Assert.AreEqual("Suggestions (1)", Find<TextBlock>(window, "SuggestionCount").Text);
+            Find<MenuItem>(window, "ProfileMenu").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+            Layout(window);
+            Assert.Contains("profiles.json", Find<TextBlock>(window, "StatusLine").Text!);
+            Assert.AreEqual("{broken", File.ReadAllText(file));
+        }, start: true, profile: home.Path);
+    }
+
+    [TestMethod]
+    public async Task ToolProfileSurvivesRestartAndKeepsAppliedFieldsIndependent()
+    {
+        using var home = new TestProfile();
+        await InStudio(window =>
+        {
+            Submit(window, "NewCommand", "probe --gain=7");
+            Click(window, Find<Button>(window, "SuggestFields"));
+            Answer(window.OwnedWindows.Single(), "Add 1 field");
+            Layout(window);
+            var dialog = ProfileDialog(window);
+            Answer(dialog, "Use design fields");
+            Answer(dialog, "Edit…");
+            var edit = dialog.OwnedWindows.Single();
+            Layout(edit);
+            var inputs = All<TextBox>(edit).Where(b => b.IsEffectivelyVisible).ToArray();
+            inputs.Single(b => b.Text == "Gain").Text = "Signal gain";
+            inputs.Single(b => b.Text == "100").Text = "32";
+            Answer(edit, "Update rule");
+            Layout(dialog);
+            Answer(dialog, "Add rule…");
+            var add = dialog.OwnedWindows.Single();
+            Layout(add);
+            All<TextBox>(add).Single(b => b.PlaceholderText == "--quality").Text = "/v";
+            All<TextBox>(add).Single(b => b.PlaceholderText == "Quality").Text = "Verbose";
+            All<ComboBox>(add).Single().SelectedItem = "Checkbox switch";
+            Answer(add, "Add rule");
+            Layout(dialog);
+            Answer(dialog, "Save profile");
+            Layout(window);
+            Assert.AreEqual(100d, All<Slider>(window).Single().Maximum);
+        }, profile: home.Path);
+
+        await InStudio(window =>
+        {
+            var start = Find<StartScreen>(window, "Start");
+            start.FindControl<TextBox>("CommandInput")!.Text = "PROBE.exe /v --gain 12";
+            Layout(window);
+            Assert.Contains("2 suggestions", start.FindControl<TextBlock>("ArgumentCount")!.Text!);
+            Press(window, PhysicalKey.Enter, RawInputModifiers.Control);
+            Assert.AreEqual("0", Find<TextBlock>(window, "FieldCount").Text);
+            Click(window, Find<Button>(window, "SuggestFields"));
+            var review = window.OwnedWindows.Single();
+            Layout(review);
+            Assert.AreEqual(2, All<TextBlock>(review).Count(t => t.Text == "Tool profile"));
+            Answer(review, "Add 2 fields");
+            Layout(window);
+            Assert.AreEqual(32d, All<Slider>(window).Single().Maximum);
+            Assert.IsTrue(All<TextBlock>(window).Any(t => t.Text == "Signal gain"));
+            var dialog = ProfileDialog(window);
+            Click(dialog, All<Button>(dialog).First(b => Equals(b.Content, "Remove")));
+            Answer(dialog, "Remove");
+            Answer(dialog, "Cancel");
+            Assert.AreEqual(2, new ToolProfiles(home.Path).For("probe").Count);
+            dialog = ProfileDialog(window);
+            Click(dialog, All<Button>(dialog).First(b => Equals(b.Content, "Remove")));
+            Answer(dialog, "Remove");
+            Answer(dialog, "Delete profile");
+            Layout(window);
+            Assert.AreEqual(0, new ToolProfiles(home.Path).For("probe").Count);
+            Assert.AreEqual(32d, All<Slider>(window).Single().Maximum);
+            Click(window, Find<Button>(window, "UndoButton"));
+            Assert.AreEqual("0", Find<TextBlock>(window, "FieldCount").Text);
+            Click(window, Find<Button>(window, "SuggestFields"));
+            review = window.OwnedWindows.Single();
+            Layout(review);
+            Assert.IsFalse(All<TextBlock>(review).Any(t => t.Text is "Tool profile" or "Signal gain" or "Verbose"));
+            Answer(review, "Cancel");
+        }, start: true, profile: home.Path);
+    }
 
     [TestMethod]
     public Task SuggestedFieldsAreOptionalSelectiveAndUndoable() => InStudio(window =>

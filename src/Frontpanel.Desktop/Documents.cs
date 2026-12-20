@@ -47,6 +47,7 @@ public sealed partial class MainWindow
 
     private void AddDocument(EditorSession session, string? path = null, bool example = false, RecoveryCopy? copy = null)
     {
+        session.Profiles = Start.Profiles;
         var doc = new StudioDocument(session, copy ?? RecoveryCopy.Create(recoveryFolder), path, example);
         if (path == null)
             while (documents.Any(d => d.Caption == doc.Caption)) doc.CopyNumber++;

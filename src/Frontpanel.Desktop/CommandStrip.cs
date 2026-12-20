@@ -24,6 +24,7 @@ public sealed partial class MainWindow
         SuggestFields.IsVisible = suggestions.Count != 0;
         SuggestionCount.Text = $"Suggestions ({suggestions.Count})";
         var args = Project.Arguments;
+        var rules = editor.Profiles?.For(Project.Tool);
         bool positional = false;
         for (int i = 0; i < args.Length; i++)
         {
@@ -31,7 +32,7 @@ public sealed partial class MainWindow
             var group = new StackPanel { Orientation = Orientation.Horizontal };
             if (args[i] is Argument.Literal { Value: "--" }) positional = true;
             if (!positional && i + 1 < args.Length && args[i] is Argument.Literal flag &&
-                FieldSuggestions.Pairs(Project.Tool, flag.Value, args[i + 1]))
+                FieldSuggestions.Pairs(Project.Tool, flag.Value, args[i + 1], rules))
             {
                 group.Children.Add(CreateToken(i));
                 i++;

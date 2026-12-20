@@ -18,6 +18,9 @@ public sealed partial class MainWindow
         if (string.IsNullOrEmpty(local) || !Path.IsPathFullyQualified(local))
             local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Frontpanel");
         Start.Configure(local);
+        try { Start.Profiles = new ToolProfiles(local); }
+        catch (Exception ex) when (FileError(ex)) { Start.ShowError(ex.Message); }
+        ProfileMenu.Click += (_, _) => ShowToolProfile(local);
         ConfigureDocuments(local);
         sdk = new ToolSelection(Path.Combine(local, "sdk.json"));
         ExportButton.Click += async (_, _) =>

@@ -35,7 +35,7 @@ public sealed partial class MainWindow
 
     private async void ReviewSuggestions()
     {
-        var items = FieldSuggestions.Find(Project);
+        var items = editor.Suggestions();
         if (items.Count == 0) return;
         var dialog = new Window
         {

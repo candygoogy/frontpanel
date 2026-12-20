@@ -8,8 +8,7 @@ internal static partial class FieldSuggestions
 
     internal static string[] ZipLevels => ["0", "1", "3", "5", "7", "9"];
 
-    private static string ToolName(string name) =>
-        (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name).ToLowerInvariant();
+    private static string ToolName(string name) => ToolProfiles.Key(name).ToLowerInvariant();
 
     private static bool FileCandidate(string value) => LocalPath(value) && value is not ("." or "..") &&
         !Path.EndsInDirectorySeparator(value) && value.IndexOfAny(['*', '?']) == -1;

@@ -9,6 +9,7 @@ namespace Frontpanel.Desktop;
 public sealed partial class StartScreen : UserControl
 {
     private string settings = "";
+    internal ToolProfiles? Profiles { get; set; }
     internal event Action<string>? Import;
     internal event Action<string?>? Open;
     internal event Action? Example;
@@ -39,7 +40,7 @@ public sealed partial class StartScreen : UserControl
         CountArguments();
     }
 
-    private void CountArguments()
+    internal void CountArguments()
     {
         Problem.IsVisible = false;
         Arguments.Children.Clear();
@@ -58,7 +59,7 @@ public sealed partial class StartScreen : UserControl
                 Arguments.Children.Add(argument);
             }
             if (count > 24) Arguments.Children.Add(new TextBlock { Text = $"+{count - 24} more" });
-            int suggestions = FieldSuggestions.Find(EditorSession.ImportedDesign(command)).Count;
+            int suggestions = FieldSuggestions.Find(EditorSession.ImportedDesign(command), Profiles).Count;
             ArgumentCount.Text = (count == 1 ? "1 argument" : $"{count} arguments") +
                 (suggestions == 0 ? "" : suggestions == 1 ? " · 1 suggestion" : $" · {suggestions} suggestions") +
                 " · Local recovery after import";

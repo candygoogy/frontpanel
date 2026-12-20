@@ -123,11 +123,14 @@ public sealed class EditorSession : RunSource
     internal static Project ImportedDesign(Command command) =>
         new(1, command.PortableTool, "terminal", "dark", command.PortableTool, Literals(command), [], []);
 
+    internal ToolProfiles? Profiles { get; set; }
+    internal List<FieldSuggestion> Suggestions() => FieldSuggestions.Find(Design, Profiles);
+
     internal void ApplySuggestions(IEnumerable<int> selected, bool keepDefaults)
     {
         var indexes = selected.ToHashSet();
         if (indexes.Count == 0) return;
-        var suggestions = FieldSuggestions.Find(Design).Where(s => indexes.Contains(s.Index)).ToArray();
+        var suggestions = Suggestions().Where(s => indexes.Contains(s.Index)).ToArray();
         if (suggestions.Length != indexes.Count)
             throw new FormatException("The arguments changed. Review suggestions again.");
 
