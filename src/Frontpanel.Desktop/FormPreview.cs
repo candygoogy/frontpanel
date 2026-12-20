@@ -1,0 +1,349 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Frontpanel.Core;
+
+namespace Frontpanel.Desktop;
+
+internal sealed class DotGrid : Control
+{
+    private static readonly IBrush Dot = Brush.Parse("#d6dae4");
+
+    public override void Render(DrawingContext context)
+    {
+        for (int x = 9; x < Bounds.Width; x += 18)
+        for (int y = 9; y < Bounds.Height; y += 18)
+            context.DrawEllipse(Dot, null, new Point(x, y), 0.9, 0.9);
+    }
+}
+
+internal sealed class FormPreview : StackPanel
+{
+    private readonly EditorSession session;
+    private readonly bool preview;
+    private readonly Dictionary<string, Border> boxes = new();
+    private readonly Dictionary<string, Control> inputs = new();
+    private readonly List<Grid> pairs = new();
+    private string? selected;
+    private (int Row, int Column)? target;
+    private Border? guide;
+    private static readonly IBrush Blue = Brush.Parse("#3855e5");
+    public event Action<int>? SelectToken;
+    public event Action? ValuesChanged;
+    public event Action<string>? Moved;
+    public event Action<string>? Error;
+
+    public FormPreview(EditorSession session, bool preview, IBrush accent)
+    {
+        this.session = session;
+        this.preview = preview;
+        Spacing = 3;
+        var body = new StackPanel { Margin = new Thickness(15, 13, 15, 16), Spacing = 3 };
+        Children.Add(body);
+        var rows = session.Design.Rows;
+        for (int i = 0; i < rows.Length; i++)
+        {
+            var row = new Grid();
+            foreach (var id in rows[i])
+                row.Children.Add(CreateBox(session.Design.Fields.Single(f => f.Id == id), accent));
+            if (rows[i].Length == 2) pairs.Add(row);
+            body.Children.Add(row);
+        }
+        if (rows.Length == 0)
+            body.Children.Add(new TextBlock
+            {
+                Text = preview ? "No fields yet." : "Select an argument above to turn it into a form field.",
+                Margin = new Thickness(16, 24), TextWrapping = TextWrapping.Wrap, Classes = { "note" }
+            });
+        ArrangePairs(false);
+        SizeChanged += (_, e) =>
+        {
+            if ((e.NewSize.Width >= 600) != (e.PreviousSize.Width >= 600))
+                ArrangePairs(e.NewSize.Width >= 600);
+        };
+        AddHandler(KeyDownEvent, OnMoveKey, RoutingStrategies.Tunnel);
+    }
+
+    private void ArrangePairs(bool wide)
+    {
+        foreach (var pair in pairs)
+        {
+            pair.ColumnDefinitions = new ColumnDefinitions(wide ? "*,*" : "*");
+            pair.RowDefinitions = new RowDefinitions(wide ? "Auto" : "Auto,Auto");
+            Grid.SetRow(pair.Children[1], wide ? 0 : 1);
+            Grid.SetColumn(pair.Children[1], wide ? 1 : 0);
+        }
+    }
+
+    public void FocusField(string id)
+    {
+        if (inputs.TryGetValue(id, out var input))
+        {
+            input.Focus();
+            input.BringIntoView();
+        }
+    }
+
+    public void Highlight(string? id)
+    {
+        selected = id;
+        foreach (var (key, box) in boxes)
+        {
+            bool active = !preview && key == id;
+            box.Background = active ? Brush.Parse("#f3f6ff") : Brushes.Transparent;
+            box.BorderBrush = active ? Blue : Brushes.Transparent;
+        }
+    }
+
+    private Border CreateBox(Field field, IBrush accent)
+    {
+        var id = field.Id;
+        var title = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        title.Children.Add(new TextBlock { Text = field.Label, FontWeight = FontWeight.SemiBold,
+            TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
+        if (!preview)
+        {
+            var grip = new Border
+            {
+                Background = Brushes.Transparent, Width = 24, Height = 22, Tag = "grip-" + id,
+                Cursor = new Cursor(StandardCursorType.SizeAll),
+                Child = new PathIcon { Width = 10, Height = 16, Foreground = Brush.Parse("#8490a6"),
+                    Data = Geometry.Parse("M0 0h3v3H0Z M6 0h3v3H6Z M0 6h3v3H0Z M6 6h3v3H6Z M0 12h3v3H0Z M6 12h3v3H6Z") }
+            };
+            ToolTip.SetTip(grip, "Drag to move or pair. Alt+Up/Down moves, Alt+Left/Right splits or pairs.");
+            Grid.SetColumn(grip, 1);
+            title.Children.Add(grip);
+            WireDrag(grip, id);
+        }
+        var content = new StackPanel { Spacing = 6 };
+        content.Children.Add(title);
+        content.Children.Add(CreateInput(field, accent));
+        AutomationProperties.SetName(inputs[id], field.Label);
+        var box = new Border
+        {
+            Child = content, Tag = id, Padding = new Thickness(13, 9, 13, 12),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8)
+        };
+        void Select()
+        {
+            if (!preview && selected != id) SelectToken?.Invoke(session.Position(id));
+        }
+        box.AddHandler(PointerPressedEvent, (_, _) => Select(), RoutingStrategies.Tunnel);
+        box.GotFocus += (_, _) => Select();
+        boxes.Add(id, box);
+        return box;
+    }
+
+    private void Change(string id, string value, object? edit = null)
+    {
+        session.SetValue(id, value, edit);
+        ValuesChanged?.Invoke();
+    }
+
+    private Control CreateInput(Field field, IBrush accent)
+    {
+        string id = field.Id, value = session.Value(id);
+        if (field.Kind == "choice")
+        {
+            var list = new ComboBox { ItemsSource = field.Options, SelectedItem = value };
+            list.SelectionChanged += (_, _) =>
+            {
+                if (list.SelectedItem is string option) Change(id, option);
+            };
+            return inputs[id] = list;
+        }
+        if (field.Kind == "checkbox")
+        {
+            var check = new CheckBox { Content = session.Token(session.Position(id)), IsChecked = value == "true" };
+            check.IsCheckedChanged += (_, _) => Change(id, check.IsChecked == true ? "true" : "false");
+            return inputs[id] = check;
+        }
+        if (field.Kind == "integer") return CreateSlider(field, accent);
+
+        var text = new TextBox { Text = value };
+        inputs.Add(id, text);
+        object group = new();
+        text.LostFocus += (_, _) => group = new();
+        text.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != TextBox.TextProperty) return;
+            if (text.Text?.IndexOfAny(['\0', '\r', '\n']) >= 0)
+            {
+                text.Text = session.Value(id);
+                Error?.Invoke("Enter a single argument without newlines or NUL.");
+                return;
+            }
+            Change(id, text.Text ?? "", group);
+        };
+        if (field.Kind == "text") return text;
+        var browse = new Button { Content = "Browse", Margin = new Thickness(10, 0, 0, 0) };
+        browse.Click += async (_, _) =>
+        {
+            try
+            {
+                var storage = TopLevel.GetTopLevel(this)!.StorageProvider;
+                var file = field.Kind == "openFile"
+                    ? (await storage.OpenFilePickerAsync(new() { Title = field.Label })).FirstOrDefault()
+                    : await storage.SaveFilePickerAsync(new() { Title = field.Label, ShowOverwritePrompt = false });
+                using (file)
+                {
+                    if (file?.TryGetLocalPath() is not string path) return;
+                    if (field.Kind == "saveFile" && File.Exists(path))
+                    {
+                        Error?.Invoke("Choose a new output file.");
+                        return;
+                    }
+                    group = new();
+                    text.Text = path;
+                    group = new();
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                Error?.Invoke(ex.Message);
+            }
+        };
+        return WithSide(text, browse);
+    }
+
+    private Control CreateSlider(Field field, IBrush accent)
+    {
+        var id = field.Id;
+        var slider = new Slider
+        {
+            Minimum = field.Min!.Value, Maximum = field.Max!.Value,
+            TickFrequency = 1, IsSnapToTickEnabled = true, SmallChange = 1, Foreground = accent,
+            Value = int.Parse(session.Value(id), CultureInfo.InvariantCulture)
+        };
+        inputs.Add(id, slider);
+        var number = new TextBox { Width = 72, Margin = new Thickness(16, 6, 0, 0), Text = session.Value(id),
+            VerticalAlignment = VerticalAlignment.Top,
+            TextAlignment = TextAlignment.Center, Foreground = accent };
+        AutomationProperties.SetName(number, field.Label + " value");
+        object? drag = null;
+        object typing = new();
+        bool syncing = false;
+        slider.AddHandler(PointerPressedEvent, (_, _) => drag = new(), RoutingStrategies.Tunnel);
+        slider.AddHandler(PointerReleasedEvent, (_, _) => drag = null, RoutingStrategies.Bubble, true);
+        slider.ValueChanged += (_, _) =>
+        {
+            if (syncing) return;
+            syncing = true;
+            number.Text = Math.Round(slider.Value).ToString(CultureInfo.InvariantCulture);
+            Change(id, number.Text, drag);
+            syncing = false;
+        };
+        number.PropertyChanged += (_, e) =>
+        {
+            if (syncing || e.Property != TextBox.TextProperty) return;
+            if (int.TryParse(number.Text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int n)
+                && n >= field.Min && n <= field.Max)
+            {
+                syncing = true;
+                slider.Value = n;
+                Change(id, n.ToString(CultureInfo.InvariantCulture), typing);
+                syncing = false;
+            }
+            else Error?.Invoke($"Enter a number from {field.Min} to {field.Max}.");
+        };
+        number.LostFocus += (_, _) =>
+        {
+            if (TopLevel.GetTopLevel(this) == null || session.Position(id) < 0) return;
+            syncing = true;
+            number.Text = session.Value(id);
+            syncing = false;
+            typing = new();
+            ValuesChanged?.Invoke();
+        };
+        var scale = new StackPanel();
+        scale.Children.Add(slider);
+        scale.Children.Add(WithSide(new TextBlock { Text = field.Min.ToString(), Classes = { "note" } },
+            new TextBlock { Text = field.Max.ToString(), Classes = { "note" } }));
+        return WithSide(scale, number);
+    }
+
+    internal static Grid WithSide(Control main, Control side)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        Grid.SetColumn(side, 1);
+        grid.Children.Add(main);
+        grid.Children.Add(side);
+        return grid;
+    }
+
+    private void OnMoveKey(object? sender, KeyEventArgs e)
+    {
+        if (preview || selected == null || e.KeyModifiers != KeyModifiers.Alt) return;
+        var rows = session.Design.Rows;
+        int row = Array.FindIndex(rows, r => r.Contains(selected));
+        if (row < 0) return;
+        switch (e.Key)
+        {
+            case Key.Up: session.Shift(selected, -1); break;
+            case Key.Down: session.Shift(selected, 1); break;
+            case Key.Right when row > 0: session.Move(selected, row - 1, 1); break;
+            case Key.Left when rows[row].Length == 2:
+                session.Move(selected, rows[row][0] == selected ? row : row + 1, 0);
+                break;
+            default: return;
+        }
+        e.Handled = true;
+        Moved?.Invoke(selected);
+    }
+
+    private void WireDrag(Border grip, string id)
+    {
+        grip.PointerPressed += (_, e) =>
+        {
+            if (e.GetCurrentPoint(grip).Properties.IsLeftButtonPressed) e.Pointer.Capture(grip);
+        };
+        grip.PointerMoved += (_, e) =>
+        {
+            if (e.Pointer.Captured != grip) return;
+            ClearGuide();
+            foreach (var (other, box) in boxes)
+            {
+                if (id == other) continue;
+                var p = e.GetPosition(box);
+                if (!new Rect(box.Bounds.Size).Contains(p)) continue;
+                var rows = session.Design.Rows;
+                int row = Array.FindIndex(rows, r => r.Contains(other));
+                var fraction = p.Y / box.Bounds.Height;
+                bool pair = rows[row].Length == 1 && fraction is > 0.25 and < 0.75;
+                target = pair ? (row, 1) : (row + (fraction > 0.5 ? 1 : 0), 0);
+                guide = box;
+                box.BorderBrush = Blue;
+                box.BorderThickness = pair ? new Thickness(2) :
+                    fraction <= 0.5 ? new Thickness(0, 3, 0, 0) : new Thickness(0, 0, 0, 3);
+                break;
+            }
+        };
+        grip.PointerReleased += (_, e) =>
+        {
+            if (e.Pointer.Captured != grip) return;
+            var destination = target;
+            e.Pointer.Capture(null);
+            if (destination is not { } drop) return;
+            session.Move(id, drop.Row, drop.Column);
+            Moved?.Invoke(id);
+        };
+        grip.PointerCaptureLost += (_, _) => ClearGuide();
+    }
+
+    private void ClearGuide()
+    {
+        if (guide != null)
+        {
+            guide.BorderThickness = new Thickness(1);
+            guide.BorderBrush = Brushes.Transparent;
+            guide = null;
+        }
+        target = null;
+    }
+}

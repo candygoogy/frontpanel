@@ -3,9 +3,9 @@ using System.Text.Json;
 
 namespace Frontpanel.Core;
 
-internal static class ProjectValidation
+public static class ProjectValidation
 {
-    internal static Dictionary<string, Field> Validate(Project project)
+    public static Dictionary<string, Field> Validate(Project project)
     {
         if (project.Version != 1)
             throw new ProjectValidationException("$.version", "Only version 1 is supported.");
@@ -112,7 +112,7 @@ internal static class ProjectValidation
         _ => throw new ProjectValidationException(field.Id, "Default does not match the field type.")
     };
 
-    internal static string Normalize(Field field, string? value)
+    public static string Normalize(Field field, string? value)
     {
         if (value is null || !IsToken(value))
             throw new ProjectValidationException(field.Id, "Supply a value without newlines or NUL.");

@@ -1,0 +1,105 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:local="using:Frontpanel.Desktop"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Frontpanel.Desktop.MainWindow"
+        Title="Frontpanel Studio" Width="1320" Height="840" MinWidth="840" MinHeight="590"
+        WindowStartupLocation="CenterScreen">
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <Border BorderBrush="#e4e6eb" BorderThickness="0,0,0,1" Padding="18,12">
+      <Grid ColumnDefinitions="*,Auto,*">
+        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <PathIcon Width="27" Height="30" Foreground="#3855e5" Data="M0,6 L13,0 26,6 26,22 13,29 0,22 Z M6,10 L11,14 6,18 8,20 15,14 8,8 Z M15,17 H21 V19 H15 Z"/>
+          <TextBlock x:Name="Brand" Text="Frontpanel" FontWeight="Bold" FontSize="17" VerticalAlignment="Center"/>
+          <Button x:Name="ToggleFields" Classes="flat" Content="Fields" ToolTip.Tip="Toggle the field list and form accent"/>
+          <Button x:Name="NewCommand" Classes="flat" Content="+  New command" ToolTip.Tip="Paste a command (Ctrl+N)"/>
+        </StackPanel>
+        <Border Grid.Column="1" Background="#f0f2f6" Padding="3" CornerRadius="10">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button x:Name="DesignMode" Classes="flat" Content="Design" Width="90"/>
+            <Button x:Name="PreviewMode" Classes="flat" Content="Preview" Width="90"/>
+          </StackPanel>
+        </Border>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+          <Button x:Name="UndoButton" Classes="flat" ToolTip.Tip="Undo (Ctrl+Z)" AutomationProperties.Name="Undo">
+            <PathIcon Data="M0 6L6 0L7.4 1.4L3.8 5H11A5.5 5.5 0 0 1 11 16H7V14H11A3.5 3.5 0 0 0 11 7H3.8L7.4 10.6L6 12Z" Width="16" Height="16"/>
+          </Button>
+          <Button x:Name="RedoButton" Classes="flat" ToolTip.Tip="Redo (Ctrl+Y)" AutomationProperties.Name="Redo">
+            <PathIcon Data="M0 6L6 0L7.4 1.4L3.8 5H11A5.5 5.5 0 0 1 11 16H7V14H11A3.5 3.5 0 0 0 11 7H3.8L7.4 10.6L6 12Z" Width="16" Height="16" RenderTransform="scale(-1,1)"/>
+          </Button>
+          <Button x:Name="JsonButton" Content="JSON" ToolTip.Tip="View portable design"/>
+          <Button x:Name="Example" Content="Example" ToolTip.Tip="Load the video compressor example"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Border Grid.Row="1" Padding="18,10" BorderBrush="#dde1e9" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <TextBlock Text="&gt;_" FontFamily="Consolas" Foreground="#697387" VerticalAlignment="Center" Margin="0,0,12,0"/>
+        <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="Tokens" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"/>
+        </ScrollViewer>
+        <Button Grid.Column="2" Classes="flat" x:Name="EditCommand" Content="Edit" ToolTip.Tip="Edit command (Ctrl+E)"/>
+      </Grid>
+    </Border>
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto">
+      <Border x:Name="Sidebar" BorderBrush="#e4e6eb" BorderThickness="0,0,1,0" Width="242">
+        <ScrollViewer>
+          <StackPanel Spacing="14" Margin="10,20">
+            <TextBlock Classes="heading" Text="Form fields" Margin="10,0"/>
+            <StackPanel x:Name="Layers" Spacing="3"/>
+            <Border BorderBrush="#e4e6eb" BorderThickness="0,1,0,0" Padding="10,18">
+              <StackPanel Spacing="14">
+                <TextBlock Classes="heading" Text="Form accent"/>
+                <StackPanel x:Name="Accents" Orientation="Horizontal" Spacing="10"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+      <Grid Grid.Column="1" RowDefinitions="*,Auto" Background="#f3f5f9">
+        <local:DotGrid IsHitTestVisible="False" Grid.RowSpan="2"/>
+        <ScrollViewer x:Name="CanvasScroll" HorizontalScrollBarVisibility="Disabled">
+          <Grid Margin="24,28" VerticalAlignment="Center">
+            <Border x:Name="Frame" MaxWidth="682" Background="White" BorderBrush="#dce1eb" BorderThickness="1" CornerRadius="12" BoxShadow="0 8 24 0 #15253961">
+              <StackPanel>
+                <Border BorderBrush="#e4e6eb" BorderThickness="0,0,0,1" Padding="20,17">
+                  <Grid ColumnDefinitions="Auto,*,Auto">
+                    <PathIcon x:Name="AppIcon" Width="23" Height="20" Margin="0,0,10,0"/>
+                    <TextBlock Grid.Column="1" x:Name="AppTitle" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="2" x:Name="ToolName" FontFamily="Consolas" FontSize="13" MaxWidth="120" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="#525e74"/>
+                  </Grid>
+                </Border>
+                <ContentControl x:Name="PreviewHost" HorizontalContentAlignment="Stretch"/>
+              </StackPanel>
+            </Border>
+            <Border x:Name="ResizeGrip" Width="14" Height="64" Cursor="SizeWestEast" Background="Transparent" HorizontalAlignment="Center" ToolTip.Tip="Drag to resize the form">
+              <Border Width="4" Height="36" CornerRadius="2" Background="#aab4c8"/>
+            </Border>
+          </Grid>
+        </ScrollViewer>
+        <Border Grid.Row="1" Background="White" HorizontalAlignment="Center" CornerRadius="10" Padding="4" Margin="0,0,0,16" BorderBrush="#dfe3eb" BorderThickness="1" BoxShadow="0 2 6 0 #12273457">
+          <StackPanel Orientation="Horizontal" Spacing="3">
+            <Button Classes="flat" x:Name="Wide" Content="Desktop"/>
+            <Button Classes="flat" x:Name="Compact" Content="Compact"/>
+            <TextBlock x:Name="FormSize" Margin="8,0" VerticalAlignment="Center" FontSize="13"/>
+          </StackPanel>
+        </Border>
+      </Grid>
+      <Border Grid.Column="2" Width="272" x:Name="Inspector" BorderBrush="#e4e6eb" BorderThickness="1,0,0,0">
+        <ScrollViewer>
+          <StackPanel>
+            <TextBlock Text="Inspector" Classes="heading" Margin="20,20"/>
+            <Border BorderBrush="#e4e6eb" BorderThickness="0,1,0,0" Padding="18">
+              <StackPanel x:Name="Settings" Classes="settings" Spacing="12"/>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+    <Border Grid.Row="3" Padding="18,10" BorderBrush="#e4e6eb" BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock x:Name="StatusLine" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" FontSize="13" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="1" Text="Design only" Classes="note" Margin="12,0,0,0"/>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

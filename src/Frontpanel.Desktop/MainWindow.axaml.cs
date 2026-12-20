@@ -1,0 +1,403 @@
+using System.Globalization;
+using System.Text.Json;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Frontpanel.Core;
+
+namespace Frontpanel.Desktop;
+
+public sealed partial class MainWindow : Window
+{
+    private static readonly string[] Colors = ["#3855e5", "#8140cd", "#ce376a", "#b85211", "#05836f"];
+    private static readonly string[] Kinds = ["text", "openFile", "saveFile", "integer", "choice", "checkbox"];
+    private static readonly string[] Labels = ["Text", "Open file", "Save file", "Integer slider", "Dropdown", "Checkbox switch"];
+    private readonly EditorSession editor = new();
+    private FormPreview form = null!;
+    private int selected = -1;
+    private bool preview;
+    private bool showCompactFields;
+    private int accent;
+    private Project Project => editor.Design;
+    private string? SelectedId => selected < 0 ? null : EditorSession.Binding(Project.Arguments[selected]);
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        editor.LoadExample();
+        selected = editor.Position("quality");
+        NewCommand.Click += (_, _) => ShowCommand(true);
+        EditCommand.Click += (_, _) => ShowCommand(false);
+        Example.Click += (_, _) =>
+        {
+            editor.LoadExample();
+            selected = editor.Position("quality");
+            preview = false;
+            RenderEditor();
+        };
+        JsonButton.Click += (_, _) => ShowJson();
+        DesignMode.Click += (_, _) => SetMode(false);
+        PreviewMode.Click += (_, _) => SetMode(true);
+        UndoButton.Click += (_, _) => History(false);
+        RedoButton.Click += (_, _) => History(true);
+        Wide.Click += (_, _) => Resize(680);
+        Compact.Click += (_, _) => Resize(344);
+        ToggleFields.Click += (_, _) =>
+        {
+            showCompactFields = !showCompactFields;
+            UpdateSidebar();
+        };
+        SizeChanged += (_, _) => UpdateSidebar();
+        Frame.SizeChanged += (_, e) =>
+        {
+            FormSize.Text = $"{Math.Round(e.NewSize.Width - 2)} px";
+            ResizeGrip.RenderTransform = new TranslateTransform(e.NewSize.Width / 2 + 9, 0);
+        };
+        double start = 0, width = 0;
+        ResizeGrip.PointerPressed += (_, e) =>
+        {
+            start = e.GetPosition(this).X;
+            width = Frame.Bounds.Width - 2;
+            e.Pointer.Capture(ResizeGrip);
+        };
+        ResizeGrip.PointerMoved += (_, e) =>
+        {
+            if (e.Pointer.Captured == ResizeGrip)
+                Resize(Math.Clamp(width + 2 * (e.GetPosition(this).X - start), 280, 960));
+        };
+        ResizeGrip.PointerReleased += (_, e) => e.Pointer.Capture(null);
+        AddHandler(KeyDownEvent, Shortcut, RoutingStrategies.Tunnel);
+        Resize(680);
+        RenderEditor();
+    }
+
+    private void UpdateSidebar()
+    {
+        bool compact = Bounds.Width < 1070;
+        ToggleFields.IsVisible = compact && !preview;
+        ToggleFields.Classes.Set("active", showCompactFields);
+        Brand.IsVisible = !ToggleFields.IsVisible;
+        Sidebar.IsVisible = !preview && (!compact || showCompactFields);
+    }
+
+    private void Resize(double width)
+    {
+        Frame.MaxWidth = width + 2;
+        Wide.Classes.Set("active", width == 680);
+        Compact.Classes.Set("active", width == 344);
+    }
+
+    private void Shortcut(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyModifiers != KeyModifiers.Control) return;
+        switch (e.Key)
+        {
+            case Key.N: ShowCommand(true); break;
+            case Key.E: ShowCommand(false); break;
+            case Key.Z when e.Source is not TextBox: History(false); break;
+            case Key.Y when e.Source is not TextBox: History(true); break;
+            default: return;
+        }
+        e.Handled = true;
+    }
+
+    private void History(bool redo)
+    {
+        if (redo) editor.Redo();
+        else editor.Undo();
+        RenderEditor();
+    }
+
+    private void SetMode(bool testing)
+    {
+        preview = testing;
+        RenderEditor();
+    }
+
+    private void RenderEditor()
+    {
+        selected = Math.Clamp(selected, -1, Project.Arguments.Length - 1);
+        UpdateSidebar();
+        Inspector.IsVisible = !preview;
+        DesignMode.Classes.Set("active", !preview);
+        PreviewMode.Classes.Set("active", preview);
+        Title = $"{Project.Name} · Frontpanel Studio";
+        AppTitle.Text = Project.Name;
+        ToolName.Text = ">_ " + Project.Tool;
+        ToolTip.SetTip(ToolName, Project.Tool);
+        var color = Brush.Parse(Colors[accent]);
+        AppIcon.Foreground = color;
+        AppIcon.Data = Geometry.Parse(Project.Icon == "video"
+            ? "M0,0H24V18H0Z M2,2V16H22V2Z M10,5L16,9 10,13Z"
+            : "M0,0H24V18H0Z M2,2V16H22V2Z M5,6L8,9 5,12 6.5,13.5 11,9 6.5,4.5Z M12,11H18V13H12Z");
+        form = new FormPreview(editor, preview, color);
+        form.SelectToken += Select;
+        form.ValuesChanged += RefreshValues;
+        form.Error += message => StatusLine.Text = message;
+        form.Moved += AfterMove;
+        PreviewHost.Content = form;
+
+        Tokens.Children.Clear();
+        Tokens.Children.Add(new TextBlock { Text = Project.Tool, FontFamily = "Consolas", FontWeight = FontWeight.Bold,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+        for (int i = 0; i < Project.Arguments.Length; i++)
+        {
+            int index = i;
+            var button = new Button { Classes = { "token" }, Tag = index };
+            button.Classes.Set("bound", EditorSession.Binding(Project.Arguments[i]) != null);
+            button.Click += (_, _) =>
+            {
+                if (preview) SetMode(false);
+                Select(index);
+                if (SelectedId is { } id) form.FocusField(id);
+            };
+            Tokens.Children.Add(button);
+        }
+
+        Layers.Children.Clear();
+        if (Project.Fields.Length == 0) Layers.Children.Add(Note("Choose an argument to add a field."));
+        foreach (var id in Project.Rows.SelectMany(row => row))
+        {
+            int index = editor.Position(id);
+            var field = Project.Fields.Single(f => f.Id == id);
+            var label = new TextBlock { Text = field.Label, TextTrimming = TextTrimming.CharacterEllipsis };
+            var key = new TextBlock { Text = Flag(index), FontFamily = "Consolas", FontSize = 13,
+                MaxWidth = 72, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(6, 0, 0, 0) };
+            var content = new Grid { ColumnDefinitions = new ColumnDefinitions("24,*") };
+            content.Children.Add(FieldIcon(field.Kind));
+            var caption = FormPreview.WithSide(label, key);
+            Grid.SetColumn(caption, 1);
+            content.Children.Add(caption);
+            var layer = new Button { Content = content, Tag = index, Classes = { "flat", "layer" },
+                HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalAlignment = HorizontalAlignment.Stretch };
+            ToolTip.SetTip(layer, field.Label);
+            layer.Click += (_, _) => { Select(index); form.FocusField(id); };
+            Layers.Children.Add(layer);
+        }
+        Accents.Children.Clear();
+        for (int i = 0; i < Colors.Length; i++)
+        {
+            int index = i;
+            var swatch = new Button { Background = Brush.Parse(Colors[i]), Foreground = Brushes.White,
+                Content = i == accent ? "✓" : "", Width = 27, Height = 27, MinHeight = 0, Padding = new Thickness(0) };
+            ToolTip.SetTip(swatch, Colors[i]);
+            swatch.Click += (_, _) => { accent = index; RenderEditor(); };
+            Accents.Children.Add(swatch);
+        }
+        Select(selected);
+    }
+
+    private static Control FieldIcon(string kind) => new Avalonia.Controls.Shapes.Path
+    {
+        Width = 16, Height = 16, StrokeThickness = 1.3, StrokeJoin = PenLineJoin.Round,
+        StrokeLineCap = PenLineCap.Round, HorizontalAlignment = HorizontalAlignment.Left,
+        VerticalAlignment = VerticalAlignment.Center,
+        Data = Geometry.Parse(kind switch
+        {
+            "choice" => "M3 3H13Q15 3 15 5V11Q15 13 13 13H3Q1 13 1 11V5Q1 3 3 3Z M4 8H7 M10 7L11.5 9 13 7",
+            "integer" => "M1 8H4M10 8H15 M4 8A3 3 0 1 1 10 8A3 3 0 1 1 4 8Z",
+            "checkbox" => "M2 2H14V14H2Z M5 8L7 10 11 6",
+            "openFile" => "M3 1H9L13 5V15H3Z M9 1V5H13",
+            "saveFile" => "M2 2H11L14 5V14H2Z M5 14V9H11V14 M5 2V6H10V2",
+            _ => "M2 5V2H14V5 M8 2V14 M5 14H11"
+        })
+    };
+
+    private string Flag(int index) =>
+        index > 0 && Project.Arguments[index - 1] is Argument.Literal flag && flag.Value.StartsWith('-')
+            ? flag.Value : $"#{index + 1}";
+
+    private void RefreshValues()
+    {
+        foreach (var token in Tokens.Children.OfType<Button>())
+        {
+            int index = (int)token.Tag!;
+            var text = editor.Token(index);
+            bool off = Project.Arguments[index] is Argument.Conditional c && editor.Value(c.When) == "false";
+            token.Content = text == "" ? "\"\"" : text;
+            token.Opacity = off ? 0.5 : 1;
+            ToolTip.SetTip(token, off ? "Switch off. Omitted from the command." : $"Argument {index + 1}  {text}");
+        }
+        UndoButton.IsEnabled = editor.CanUndo;
+        RedoButton.IsEnabled = editor.CanRedo;
+        JsonButton.IsEnabled = editor.CanUseDesign;
+        StatusLine.Text = editor.InputError ?? (preview ? editor.CommandText :
+            Project.Fields.Length == 0 ? "Select an argument and choose a control in the inspector."
+            : "Drag the handle to move a field. Alt + ↑ / ↓ reorders, Alt + ← / → splits or pairs.");
+    }
+
+    private void Select(int index)
+    {
+        selected = index;
+        foreach (var button in Tokens.Children.OfType<Button>().Concat(Layers.Children.OfType<Button>()))
+            button.Classes.Set("active", !preview && (int)button.Tag! == index);
+        form.Highlight(SelectedId);
+        RefreshValues();
+        if (preview) return;
+        BuildInspector();
+        if (index >= 0)
+        {
+            var token = Tokens.Children[index + 1];
+            Dispatcher.UIThread.Post(() => token.BringIntoView(), DispatcherPriority.Loaded);
+        }
+    }
+
+    private static TextBlock Note(string message) => new() { Text = message, Classes = { "note" } };
+    private static TextBlock Heading(string title) => new() { Text = title, Classes = { "heading" } };
+    private static Button ActionButton(string title, Action action)
+    {
+        var button = new Button { Content = title, HorizontalAlignment = HorizontalAlignment.Stretch };
+        button.Click += (_, _) => action();
+        return button;
+    }
+
+    private void BuildInspector()
+    {
+        var controls = Settings.Children;
+        controls.Clear();
+        if (selected < 0)
+        {
+            controls.Add(Note("Choose an argument in the command strip."));
+            return;
+        }
+        int index = selected;
+        var id = SelectedId;
+        var field = Project.Fields.FirstOrDefault(f => f.Id == id);
+        var token = editor.Token(index);
+        bool numeric = int.TryParse(token, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int n);
+        var suggested = numeric ? "integer" : token.StartsWith('-') ? "checkbox" : Path.HasExtension(token) ? "openFile" : "text";
+        controls.Add(Note($"Argument {index + 1}   ·   {Flag(index)}"));
+        var kind = new ComboBox { ItemsSource = Labels, SelectedIndex = Array.IndexOf(Kinds, field?.Kind ?? suggested) };
+        controls.Add(kind);
+        var label = Input("Label", field?.Label ?? $"Field {index + 1}");
+        var details = new StackPanel { Spacing = 10 };
+        controls.Add(details);
+        var min = new TextBox { Text = (field?.Min ?? Math.Min(0, n)).ToString(CultureInfo.InvariantCulture) };
+        var max = new TextBox { Text = (field?.Max ?? Math.Max(100, n)).ToString(CultureInfo.InvariantCulture) };
+        var options = new TextBox { Text = string.Join(Environment.NewLine, field?.Options ?? [token]),
+            AcceptsReturn = true, MinHeight = 80, MaxHeight = 150, TextWrapping = TextWrapping.Wrap };
+        var initial = new TextBox { Text = field?.Default.ValueKind switch
+        {
+            JsonValueKind.Undefined or null => "",
+            JsonValueKind.String => field.Default.GetString(),
+            _ => field.Default.GetRawText()
+        }, PlaceholderText = "No default" };
+        var error = Note("");
+        error.Foreground = Brush.Parse("#ac2536");
+        error.IsVisible = false;
+
+        TextBox Input(string name, string text)
+        {
+            var input = new TextBox { Text = text };
+            controls.Add(Labeled(name, input));
+            return input;
+        }
+
+        void ShowDetails()
+        {
+            details.Children.Clear();
+            switch (Kinds[kind.SelectedIndex])
+            {
+                case "integer":
+                    details.Children.Add(Pair(Labeled("Minimum", min), Labeled("Maximum", max)));
+                    break;
+                case "choice":
+                    details.Children.Add(Labeled("Options, one per line", options));
+                    break;
+                case "checkbox":
+                    details.Children.Add(Note($"Checked adds {token}. Unchecked omits it."));
+                    break;
+            }
+            details.Children.Add(Labeled("Portable default", initial));
+        }
+        kind.SelectionChanged += (_, _) => { initial.Text = ""; ShowDetails(); };
+        ShowDetails();
+        controls.Add(error);
+        var apply = ActionButton(field == null ? "Bind field" : "Apply changes", () =>
+        {
+            try
+            {
+                string type = Kinds[kind.SelectedIndex];
+                string name = id ?? NextId();
+                bool integer = type == "integer";
+                var defaultText = initial.Text ?? "";
+                JsonElement defaultValue = defaultText == "" ? default : type switch
+                {
+                    "integer" => JsonSerializer.SerializeToElement(ParseNumber(defaultText)),
+                    "checkbox" when defaultText is "true" or "false" => JsonSerializer.SerializeToElement(defaultText == "true"),
+                    "checkbox" => throw new FormatException("Use true or false for the default."),
+                    _ => JsonSerializer.SerializeToElement(defaultText)
+                };
+                editor.Bind(index, new Field(name, type, label.Text ?? "", integer ? ParseNumber(min.Text) : null,
+                    integer ? ParseNumber(max.Text) : null,
+                    type == "choice" ? (options.Text ?? "").ReplaceLineEndings("\n").Split('\n') : null, defaultValue));
+                RenderEditor();
+            }
+            catch (FormatException ex)
+            {
+                error.Text = ex.Message;
+                error.IsVisible = true;
+            }
+        });
+        apply.Classes.Add("primary");
+        controls.Add(apply);
+        if (id == null) return;
+        controls.Add(ActionButton("Unbind", () => { editor.Unbind(index); RenderEditor(); }));
+        controls.Add(new Separator());
+        controls.Add(Heading("Layout"));
+        var earlier = ActionButton("Earlier", () => { editor.Shift(id, -1); AfterMove(id); });
+        var later = ActionButton("Later", () => { editor.Shift(id, 1); AfterMove(id); });
+        var rows = Project.Rows;
+        earlier.IsEnabled = rows[0][0] != id;
+        later.IsEnabled = rows[^1][^1] != id;
+        controls.Add(Pair(earlier, later));
+        int row = Array.FindIndex(rows, r => r.Contains(id));
+        if (rows[row].Length == 2)
+            controls.Add(ActionButton("Split row", () => { editor.Move(rows[row][1], row + 1, 0); AfterMove(id); }));
+        else if (row > 0 && rows[row - 1].Length == 1)
+            controls.Add(ActionButton("Pair with previous", () => { editor.Move(id, row - 1, 1); AfterMove(id); }));
+        else if (row + 1 < rows.Length && rows[row + 1].Length == 1)
+            controls.Add(ActionButton("Pair with next", () => { editor.Move(rows[row + 1][0], row, 1); AfterMove(id); }));
+    }
+
+    private string NextId()
+    {
+        int n = 1;
+        while (Project.Fields.Any(f => f.Id == $"field{n}")) n++;
+        return $"field{n}";
+    }
+
+    private static int ParseNumber(string? text) =>
+        int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var n)
+            ? n : throw new FormatException("Enter a whole number.");
+
+    private static Grid Pair(Control left, Control right)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*") };
+        left.Margin = new Thickness(0, 0, 5, 0);
+        right.Margin = new Thickness(5, 0, 0, 0);
+        Grid.SetColumn(right, 1);
+        grid.Children.Add(left);
+        grid.Children.Add(right);
+        return grid;
+    }
+
+    private static StackPanel Labeled(string title, Control input)
+    {
+        var panel = new StackPanel { Spacing = 6 };
+        panel.Children.Add(Note(title));
+        panel.Children.Add(input);
+        return panel;
+    }
+
+    private void AfterMove(string id)
+    {
+        selected = editor.Position(id);
+        RenderEditor();
+        form.FocusField(id);
+    }
+}
