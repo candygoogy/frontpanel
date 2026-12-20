@@ -1,18 +1,35 @@
+using Frontpanel.Core;
 using Frontpanel.Runtime;
 
 namespace Frontpanel.Desktop;
+
+public abstract class RunSource
+{
+    public abstract Project Design { get; }
+    public virtual string Tool => Design.Tool;
+    public virtual bool CanUseDesign => true;
+    public abstract string Value(string id);
+    public Command? Preview { get; protected set; }
+    public string? InputError { get; protected set; }
+    public event Action<string>? ToolChanged;
+
+    protected void ChangingTool(string next)
+    {
+        if (Tool != next) ToolChanged?.Invoke(Tool);
+    }
+}
 
 public sealed class RunSession
 {
     public delegate Task<RunResult> Runner(string path, string[] arguments, IProgress<OutputChunk>? progress,
         CancellationToken cancellation);
 
-    private readonly EditorSession editor;
+    private readonly RunSource editor;
     private readonly ToolSelection tools;
     private readonly Runner runner;
     private CancellationTokenSource? active;
 
-    public RunSession(EditorSession editor, ToolSelection tools, Runner? runner = null)
+    public RunSession(RunSource editor, ToolSelection tools, Runner? runner = null)
     {
         this.editor = editor;
         this.tools = tools;

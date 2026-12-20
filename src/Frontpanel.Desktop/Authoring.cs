@@ -10,13 +10,7 @@ namespace Frontpanel.Desktop;
 public sealed partial class MainWindow
 {
     private static readonly string[] DarkColors = ["#92a7ff", "#cf9aff", "#ff8ab8", "#ffb174", "#60dfc3"];
-    private static readonly Dictionary<string, string> Icons = new()
-    {
-        ["terminal"] = "M0,0H24V18H0Z M2,2V16H22V2Z M5,6L8,9 5,12 6.5,13.5 11,9 6.5,4.5Z M12,11H18V13H12Z",
-        ["video"] = "M0,0H24V18H0Z M2,2V16H22V2Z M10,5L16,9 10,13Z",
-        ["audio"] = "M1 7H4V13H1Z M6 3H9V17H6Z M11 0H14V20H11Z M16 5H19V15H16Z M21 8H24V12H21Z",
-        ["folder"] = "M0 0H9L12 3H24V19H0Z M2 2V17H22V5H11L8 2Z"
-    };
+    private static IReadOnlyDictionary<string, string> Icons => Export.ProjectEmitter.Icons;
     private static readonly FilePickerFileType DesignType = new("Frontpanel design") { Patterns = ["*.json"] };
     private Project? savedProject;
     private string savedName = "Video Compressor example";

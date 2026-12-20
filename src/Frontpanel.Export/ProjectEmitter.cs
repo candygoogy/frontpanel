@@ -1,0 +1,278 @@
+using System.Collections.Frozen;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Frontpanel.Core;
+
+namespace Frontpanel.Export;
+
+public static class ProjectEmitter
+{
+    public static IReadOnlyDictionary<string, string> Icons { get; } = new Dictionary<string, string>
+    {
+        ["terminal"] = "M0,0H24V18H0Z M2,2V16H22V2Z M5,6L8,9 5,12 6.5,13.5 11,9 6.5,4.5Z M12,11H18V13H12Z",
+        ["video"] = "M0,0H24V18H0Z M2,2V16H22V2Z M10,5L16,9 10,13Z",
+        ["audio"] = "M1 7H4V13H1Z M6 3H9V17H6Z M11 0H14V20H11Z M16 5H19V15H16Z M21 8H24V12H21Z",
+        ["folder"] = "M0 0H9L12 3H24V19H0Z M2 2V17H22V5H11L8 2Z"
+    }.ToFrozenDictionary();
+
+    public static SourceTree Emit(Project project)
+    {
+        var serialized = ProjectJson.Write(project);
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(serialized)))[..24];
+        var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
+        var assembly = typeof(ProjectEmitter).Assembly;
+        foreach (var name in assembly.GetManifestResourceNames())
+        {
+            using var resource = assembly.GetManifestResourceStream(name)!;
+            var path = name.Replace('\\', '/');
+            if (path.StartsWith("Shared/"))
+            {
+                if (path.EndsWith(".ttf") || path.EndsWith(".txt"))
+                {
+                    using var bytes = new MemoryStream();
+                    resource.CopyTo(bytes);
+                    files.Add("App/" + path[7..], bytes.ToArray());
+                    continue;
+                }
+                var code = new StreamReader(resource).ReadToEnd()
+                    .Replace("Frontpanel.Desktop", "GeneratedApp")
+                    .Replace("Frontpanel.Core", "GeneratedApp.Core")
+                    .Replace("Frontpanel.Runtime", "GeneratedApp.Runtime");
+                Add(path[7..], code);
+            }
+            else if (path.StartsWith("Templates/") && path.EndsWith(".template"))
+            {
+                var template = new StreamReader(resource).ReadToEnd()
+                    .Replace("__ICON__", Icons.GetValueOrDefault(project.Icon, Icons["terminal"]))
+                    .Replace("__KEY__", key)
+                    .Replace("__ROWS__", Rows(project))
+                    .Replace("__WIRE__", Wire(project));
+                Add(path["Templates/".Length..^".template".Length], template);
+            }
+        }
+        Add("FormViewModel.cs", Model(project));
+        Add("BuildArguments.cs", Arguments(project));
+        return new SourceTree(files);
+
+        void Add(string path, string code) =>
+            files.Add("App/" + path, Encoding.UTF8.GetBytes(code.ReplaceLineEndings("\n").TrimEnd() + "\n"));
+    }
+
+    // Only numeric ordinals become identifiers. Arbitrary project strings appear in C# literals only.
+    private static string Quote(string value) => JsonSerializer.Serialize(value);
+    private static string Strings(IEnumerable<string> values) => "[" + string.Join(", ", values.Select(Quote)) + "]";
+    private static string Number(int? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "null";
+    private static string Initial(Field field) => field.Default.ValueKind switch
+    {
+        JsonValueKind.String => Quote(field.Default.GetString()!),
+        JsonValueKind.Undefined => field.Kind switch
+        {
+            "choice" => Quote(field.Options![0]),
+            "integer" => Number(Math.Clamp(0, field.Min!.Value, field.Max!.Value)),
+            "checkbox" => "false",
+            _ => "\"\""
+        },
+        _ => field.Default.GetRawText()
+    };
+
+    private static string Model(Project project)
+    {
+        var properties = new StringBuilder();
+        var values = new StringBuilder();
+        for (int i = 0; i < project.Fields.Length; i++)
+        {
+            var field = project.Fields[i];
+            var type = field.Kind switch { "integer" => "int", "checkbox" => "bool", _ => "string" };
+            var read = type switch
+            {
+                "int" => $"Field{i + 1}.ToString(CultureInfo.InvariantCulture)",
+                "bool" => $"Field{i + 1} ? \"true\" : \"false\"",
+                _ => $"Field{i + 1}"
+            };
+            properties.AppendLine($"    public {type} Field{i + 1} {{ get; set; }} = {Initial(field)};");
+            values.AppendLine($"        {Quote(field.Id)} => {read},");
+        }
+        return $$"""
+            using System.Globalization;
+            using GeneratedApp.Core;
+
+            namespace GeneratedApp;
+
+            public sealed partial class FormViewModel : RunSource
+            {
+            {{properties}}
+                public override string Value(string id) => id switch
+                {
+            {{values}}        _ => throw new ArgumentOutOfRangeException(nameof(id))
+                };
+
+                public void UpdatePreview()
+                {
+                    try
+                    {
+                        Preview = new Command(Tool, BuildArguments());
+                        InputError = null;
+                    }
+                    catch (ProjectValidationException error)
+                    {
+                        Preview = null;
+                        var missing = Design.Fields.FirstOrDefault(f =>
+                            f.Kind is "openFile" or "saveFile" && string.IsNullOrWhiteSpace(Value(f.Id)));
+                        InputError = missing == null ? error.Message : $"Choose a file for {missing.Label}.";
+                    }
+                }
+            }
+            """;
+    }
+
+    private static string Arguments(Project project)
+    {
+        var args = new StringBuilder();
+        foreach (var arg in project.Arguments)
+        {
+            var expression = arg switch
+            {
+                Argument.Literal l => $"new Argument.Literal({Quote(l.Value)})",
+                Argument.Reference r => $"new Argument.Reference({Quote(r.Field)})",
+                Argument.Conditional c => $"new Argument.Conditional({Quote(c.When)}, {Strings(c.Tokens)})",
+                _ => throw new InvalidOperationException()
+            };
+            args.AppendLine($"            {expression},");
+        }
+        var fields = new StringBuilder();
+        foreach (var f in project.Fields)
+        {
+            var options = f.Options == null ? "null" : Strings(f.Options);
+            fields.AppendLine($"            new Field({Quote(f.Id)}, {Quote(f.Kind)}, {Quote(f.Label)}, " +
+                $"{Number(f.Min)}, {Number(f.Max)}, {options}),");
+        }
+        return $$"""
+            using GeneratedApp.Core;
+
+            namespace GeneratedApp;
+
+            public sealed partial class FormViewModel
+            {
+                public override Project Design { get; } = new Project(
+                    1, {{Quote(project.Name)}}, {{Quote(project.Icon)}}, {{Quote(project.Theme)}}, {{Quote(project.Tool)}},
+                    Arguments: [
+            {{args}}        ],
+                    Fields: [
+            {{fields}}        ],
+                    Rows: [{{string.Join(", ", project.Rows.Select(Strings))}}]);
+
+                public string[] BuildArguments() =>
+                    ArgumentBuilder.Build(Design, Design.Fields.ToDictionary(f => f.Id, f => Value(f.Id))).Arguments;
+            }
+            """;
+    }
+
+    private static string Rows(Project project)
+    {
+        var rows = new StringBuilder();
+        var indexes = project.Fields.Select((field, i) => (field.Id, i)).ToDictionary();
+        foreach (var row in project.Rows)
+        {
+            if (row.Length == 2) rows.AppendLine("        <Grid RowSpacing=\"18\" ColumnSpacing=\"20\">");
+            foreach (var id in row)
+            {
+                int i = indexes[id];
+                int n = i + 1;
+                string control = project.Fields[i].Kind switch
+                {
+                    "choice" => $"<ComboBox x:Name=\"Input{n}\"/>",
+                    "checkbox" => $"<CheckBox x:Name=\"Input{n}\"/>",
+                    "integer" => $$"""
+                        <Grid ColumnDefinitions="*,72" ColumnSpacing="14">
+                          <Slider x:Name="Input{{n}}" IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1"/>
+                          <TextBox Grid.Column="1" x:Name="Number{{n}}" TextAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                        """,
+                    "openFile" or "saveFile" => $$"""
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                          <TextBox x:Name="Input{{n}}"/>
+                          <Button Grid.Column="1" x:Name="Browse{{n}}" Content="Browse"/>
+                        </Grid>
+                        """,
+                    _ => $"<TextBox x:Name=\"Input{n}\"/>"
+                };
+                var indent = row.Length == 2 ? "          " : "        ";
+                rows.AppendLine(indent + "<StackPanel Spacing=\"6\">");
+                rows.AppendLine(indent + $"  <TextBlock x:Name=\"Label{n}\" Classes=\"label\"/>");
+                foreach (var line in control.ReplaceLineEndings("\n").Split('\n'))
+                    rows.AppendLine(indent + "  " + line);
+                rows.AppendLine(indent + "</StackPanel>");
+            }
+            if (row.Length == 2) rows.AppendLine("        </Grid>");
+        }
+        return rows.ToString().TrimEnd();
+    }
+
+    private static string Wire(Project project)
+    {
+        var code = new StringBuilder();
+        for (int i = 0; i < project.Fields.Length; i++)
+        {
+            int n = i + 1;
+            var kind = project.Fields[i].Kind;
+            code.AppendLine($"        Label{n}.Text = model.Design.Fields[{i}].Label;");
+            code.AppendLine($"        AutomationProperties.SetName(Input{n}, Label{n}.Text);");
+            var connect = kind switch
+            {
+                "integer" => $$"""
+                    Input{{n}}.Minimum = model.Design.Fields[{{i}}].Min!.Value;
+                    Input{{n}}.Maximum = model.Design.Fields[{{i}}].Max!.Value;
+                    Input{{n}}.Value = model.Field{{n}};
+                    Number{{n}}.Text = model.Field{{n}}.ToString();
+                    AutomationProperties.SetName(Number{{n}}, Label{{n}}.Text + " value");
+                    Input{{n}}.ValueChanged += (_, _) =>
+                    {
+                        model.Field{{n}} = (int)Math.Round(Input{{n}}.Value);
+                        Number{{n}}.Text = model.Field{{n}}.ToString();
+                        Refresh();
+                    };
+                    Number{{n}}.PropertyChanged += (_, e) =>
+                    {
+                        if (e.Property == TextBox.TextProperty && int.TryParse(Number{{n}}.Text, out int value)
+                            && value >= Input{{n}}.Minimum && value <= Input{{n}}.Maximum)
+                            Input{{n}}.Value = value;
+                    };
+                    Number{{n}}.LostFocus += (_, _) => Number{{n}}.Text = model.Field{{n}}.ToString();
+                    """,
+                "choice" => $$"""
+                    Input{{n}}.ItemsSource = model.Design.Fields[{{i}}].Options;
+                    Input{{n}}.SelectedItem = model.Field{{n}};
+                    Input{{n}}.SelectionChanged += (_, _) =>
+                    {
+                        if (Input{{n}}.SelectedItem is string option) model.Field{{n}} = option;
+                        Refresh();
+                    };
+                    """,
+                "checkbox" => $$"""
+                    Input{{n}}.IsChecked = model.Field{{n}};
+                    Input{{n}}.IsCheckedChanged += (_, _) =>
+                    {
+                        model.Field{{n}} = Input{{n}}.IsChecked == true;
+                        Refresh();
+                    };
+                    """,
+                _ => $$"""
+                    Input{{n}}.Text = model.Field{{n}};
+                    Input{{n}}.PropertyChanged += (_, e) =>
+                    {
+                        if (e.Property != TextBox.TextProperty) return;
+                        model.Field{{n}} = Input{{n}}.Text ?? "";
+                        Refresh();
+                    };
+                    """
+            };
+            foreach (var line in connect.ReplaceLineEndings("\n").Split('\n')) code.AppendLine("        " + line);
+            if (kind is "openFile" or "saveFile")
+                code.AppendLine($"        ConnectFile(Input{n}, Browse{n}, Label{n}.Text!, {(kind == "saveFile" ? "true" : "false")});");
+            code.AppendLine();
+        }
+        return code.ToString().TrimEnd();
+    }
+}

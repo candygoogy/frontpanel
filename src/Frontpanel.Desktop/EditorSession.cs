@@ -6,7 +6,7 @@ namespace Frontpanel.Desktop;
 
 public enum DraftStatus { Valid, Invalid, NeedsMapping }
 
-public sealed class EditorSession
+public sealed class EditorSession : RunSource
 {
     // Share unchanged data between revisions. Every edit replaces the affected arrays and values.
     private sealed record Revision(Project Project, Dictionary<string, string> Values, string Tool);
@@ -15,9 +15,8 @@ public sealed class EditorSession
     private Revision current = new(new Project(1, "Untitled", "terminal", "system", "tool", [], [], []), new(), "tool");
     private object? lastEdit;
 
-    public Project Design => current.Project;
-    public string Tool => current.Tool;
-    public event Action<string>? ToolChanged;
+    public override Project Design => current.Project;
+    public override string Tool => current.Tool;
 
     public void Open(Project project)
     {
@@ -50,15 +49,13 @@ public sealed class EditorSession
         SetValue(id, path);
     }
 
-    public Command? Preview { get; private set; }
-    public string? InputError { get; private set; }
     public DraftStatus Status { get; private set; }
     public string? DraftError { get; private set; }
     public Command? Pending { get; private set; }
     public bool CanUndo => undo.Count > 0;
     public bool CanRedo => redo.Count > 0;
-    public bool CanUseDesign => Status == DraftStatus.Valid;
-    public string Value(string id) => current.Values[id];
+    public override bool CanUseDesign => Status == DraftStatus.Valid;
+    public override string Value(string id) => current.Values[id];
     public string CommandText => CommandLine.Format(new(current.Tool, Preview?.Arguments ?? DisplayArguments()));
 
     public void LoadExample()
@@ -322,7 +319,7 @@ public sealed class EditorSession
             undo.Push(current);
         lastEdit = edit;
         redo.Clear();
-        if (current.Tool != next.Tool) ToolChanged?.Invoke(current.Tool);
+        ChangingTool(next.Tool);
         current = next;
         Preview = command;
         InputError = error;
@@ -336,7 +333,7 @@ public sealed class EditorSession
     {
         if (!source.TryPop(out var revision)) return;
         target.Push(current);
-        if (current.Tool != revision.Tool) ToolChanged?.Invoke(current.Tool);
+        ChangingTool(revision.Tool);
         current = revision;
         lastEdit = null;
         DiscardDraft();

@@ -1,0 +1,24 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:GeneratedApp"
+        x:Class="GeneratedApp.MainWindow" Width="720" Height="680" MinWidth="420" MinHeight="460"
+        WindowStartupLocation="CenterScreen">
+  <Grid RowDefinitions="Auto,*,Auto,Auto">
+    <Border BorderBrush="#44788195" BorderThickness="0,0,0,1" Padding="24,20">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <PathIcon Width="24" Height="22" Foreground="#5871ec" Data="__ICON__"/>
+        <TextBlock Grid.Column="1" x:Name="Heading" FontWeight="SemiBold" FontSize="20" TextWrapping="Wrap"/>
+        <TextBlock Grid.Column="2" x:Name="ToolName" FontFamily="Consolas" MaxWidth="140" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+      </Grid>
+    </Border>
+    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel x:Name="Form" Margin="26,20" Spacing="18">
+__ROWS__
+      </StackPanel>
+    </ScrollViewer>
+    <TextBlock Grid.Row="2" x:Name="Message" TextWrapping="Wrap" Margin="24,10" FontSize="13"/>
+    <ThemeVariantScope Grid.Row="3" RequestedThemeVariant="Light">
+      <local:RunPanel x:Name="Execution" Foreground="#20283a"/>
+    </ThemeVariantScope>
+  </Grid>
+</Window>

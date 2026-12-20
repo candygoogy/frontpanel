@@ -7,6 +7,7 @@
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <ProjectReference Include="../Frontpanel.Core/Frontpanel.Core.csproj" />
+    <ProjectReference Include="../Frontpanel.Export/Frontpanel.Export.csproj" />
     <ProjectReference Include="../Frontpanel.Runtime/Frontpanel.Runtime.csproj" />
     <EmbeddedResource Include="../../samples/video-compressor.frontpanel.json" LogicalName="VideoCompressor" />
     <AvaloniaResource Include="Assets/*.ttf" />

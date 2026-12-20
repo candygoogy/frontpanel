@@ -13,7 +13,7 @@ public sealed partial class RunPanel : UserControl
     private readonly Stopwatch clock = new();
     private RunSession runs = null!;
     private ToolSelection tools = null!;
-    private EditorSession editor = null!;
+    private RunSource editor = null!;
     private int generation;
     private const int DisplayLimit = 16_384;
     public event Action<bool>? RunningChanged;
@@ -29,7 +29,7 @@ public sealed partial class RunPanel : UserControl
         timer.Tick += (_, _) => UpdateTime();
     }
 
-    public void Connect(EditorSession session, ToolSelection selection)
+    public void Connect(RunSource session, ToolSelection selection)
     {
         editor = session;
         tools = selection;

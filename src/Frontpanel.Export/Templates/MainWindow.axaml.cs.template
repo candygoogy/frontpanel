@@ -1,0 +1,109 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Platform.Storage;
+using Avalonia.Styling;
+
+namespace GeneratedApp;
+
+public sealed partial class MainWindow : Window
+{
+    private readonly FormViewModel model = new();
+    private bool closeAfterRun;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Title = Heading.Text = model.Design.Name;
+        ToolName.Text = model.Tool;
+        RequestedThemeVariant = model.Design.Theme switch
+        {
+            "light" => ThemeVariant.Light,
+            "dark" => ThemeVariant.Dark,
+            _ => ThemeVariant.Default
+        };
+        var local = Environment.GetEnvironmentVariable("FRONTPANEL_DATA_HOME");
+        if (string.IsNullOrEmpty(local) || !Path.IsPathFullyQualified(local))
+            local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Frontpanel");
+        Execution.Connect(model, new ToolSelection(Path.Combine(local, "Apps", "__KEY__", "executable.json")));
+        Execution.RunningChanged += active =>
+        {
+            Form.IsEnabled = !active;
+            if (!active && closeAfterRun) Close();
+        };
+        Closing += (_, e) =>
+        {
+            if (!Execution.IsRunning) return;
+            e.Cancel = closeAfterRun = true;
+            Execution.Stop();
+        };
+__WIRE__
+        SizeChanged += (_, e) => ArrangeRows(e.NewSize.Width >= 600);
+        ArrangeRows(Width >= 600);
+        Refresh();
+    }
+
+    private void ArrangeRows(bool wide)
+    {
+        foreach (var row in Form.Children.OfType<Grid>())
+        {
+            row.ColumnDefinitions = new ColumnDefinitions(wide ? "*,*" : "*");
+            row.RowDefinitions = new RowDefinitions(wide ? "Auto" : "Auto,Auto");
+            Grid.SetColumn(row.Children[1], wide ? 1 : 0);
+            Grid.SetRow(row.Children[1], wide ? 0 : 1);
+        }
+    }
+
+    private void Refresh()
+    {
+        model.UpdatePreview();
+        Message.Text = model.InputError ?? "";
+        Message.IsVisible = model.InputError != null;
+        Execution.Refresh();
+    }
+
+    private void ConnectFile(TextBox text, Button browse, string label, bool output)
+    {
+        void Choose(string path)
+        {
+            if (output && Path.Exists(path))
+            {
+                Message.Text = "Choose a new output file.";
+                Message.IsVisible = true;
+                return;
+            }
+            text.Text = path;
+        }
+
+        browse.Click += async (_, _) =>
+        {
+            try
+            {
+                using var file = output
+                    ? await StorageProvider.SaveFilePickerAsync(new() { Title = label, ShowOverwritePrompt = false })
+                    : (await StorageProvider.OpenFilePickerAsync(new() { Title = label })).FirstOrDefault();
+                if (file?.TryGetLocalPath() is string path) Choose(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                Message.Text = ex.Message;
+                Message.IsVisible = true;
+            }
+        };
+        if (output) return;
+        DragDrop.SetAllowDrop(text, true);
+        DragDrop.AddDragOverHandler(text, (_, e) =>
+        {
+            e.DragEffects = e.DataTransfer.TryGetFiles()?.Take(2).Count() == 1
+                ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        });
+        DragDrop.AddDropHandler(text, (_, e) =>
+        {
+            e.Handled = true;
+            if (e.DataTransfer.TryGetFiles()?.Take(2).ToArray() is [IStorageFile file] &&
+                file.TryGetLocalPath() is string path) Choose(path);
+        });
+    }
+}
