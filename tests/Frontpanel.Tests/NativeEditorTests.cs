@@ -166,6 +166,51 @@ public sealed class NativeEditorTests
     });
 
     [TestMethod]
+    public Task SelectionRailsFollowTheFieldWithoutMovingControls() => InStudio(window =>
+    {
+        var layers = Find<StackPanel>(window, "Layers");
+        Button Layer(int index) => layers.Children.OfType<Button>().Single(b => Equals(b.Tag, index));
+        bool HasRail(Control control) => control.GetVisualDescendants().OfType<Border>()
+            .Any(b => b.Classes.Contains("selectionRail") && b.IsVisible && b.Bounds.Height > 0);
+        void CheckSelection(int index)
+        {
+            foreach (var (position, id) in new[] { (5, "quality"), (3, "codec") })
+            {
+                Assert.AreEqual(position == index, HasRail(Layer(position)));
+                Assert.AreEqual(position == index, HasRail(Box(window, id)));
+                Assert.AreEqual(position == index, Token(window, position).Classes.Contains("active"));
+            }
+        }
+
+        CheckSelection(5);
+        var slider = All<Slider>(window).Single();
+        var origin = Center(slider, window);
+        Click(window, Layer(3));
+        CheckSelection(3);
+        Assert.AreEqual(origin, Center(slider, window));
+        Click(window, Token(window, 5));
+        CheckSelection(5);
+        Click(window, Find<Button>(window, "PreviewMode"));
+        Assert.IsFalse(HasRail(Box(window, "quality")));
+        Click(window, Find<Button>(window, "DesignMode"));
+        CheckSelection(5);
+    });
+
+    [TestMethod]
+    public Task CompactReflowKeepsTheSelectedFieldInView() => InStudio(window =>
+    {
+        var canvas = Find<ScrollViewer>(window, "CanvasScroll");
+        canvas.Height = 320;
+        Layout(window);
+        Click(window, Token(window, 5));
+        Click(window, Find<Button>(window, "Compact"));
+        var field = Box(window, "quality");
+        var top = field.TranslatePoint(default, canvas)!.Value.Y;
+        Assert.IsTrue(top >= 0 && top + field.Bounds.Height <= canvas.Bounds.Height + 1,
+            $"Quality spans {top} to {top + field.Bounds.Height} in a {canvas.Bounds.Height} px viewport.");
+    });
+
+    [TestMethod]
     public Task WideDesignerRemembersCollapsedFields() => InStudio(window =>
     {
         var sidebar = Find<Border>(window, "Sidebar");

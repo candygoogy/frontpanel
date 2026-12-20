@@ -3,6 +3,9 @@
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
       <SolidColorBrush x:Key="Surface">White</SolidColorBrush>
+      <SolidColorBrush x:Key="SelectedFieldFill">#e8f7f2</SolidColorBrush>
+      <SolidColorBrush x:Key="SelectedFieldInk">#11644f</SolidColorBrush>
+      <SolidColorBrush x:Key="SelectionRail">#158366</SolidColorBrush>
       <SolidColorBrush x:Key="PanelFill">White</SolidColorBrush>
       <SolidColorBrush x:Key="InputFill">White</SolidColorBrush>
       <SolidColorBrush x:Key="ButtonFill">White</SolidColorBrush>
@@ -21,6 +24,9 @@
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <SolidColorBrush x:Key="Surface">#20252b</SolidColorBrush>
+      <SolidColorBrush x:Key="SelectedFieldFill">#233634</SolidColorBrush>
+      <SolidColorBrush x:Key="SelectedFieldInk">#94f3d4</SolidColorBrush>
+      <SolidColorBrush x:Key="SelectionRail">#78e7c4</SolidColorBrush>
       <SolidColorBrush x:Key="PanelFill">#191d22</SolidColorBrush>
       <SolidColorBrush x:Key="InputFill">#171b20</SolidColorBrush>
       <SolidColorBrush x:Key="ButtonFill">#282e36</SolidColorBrush>

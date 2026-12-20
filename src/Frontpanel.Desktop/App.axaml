@@ -59,6 +59,7 @@
       <Setter Property="Stroke" Value="#78e7c4" />
     </Style>
     <Style Selector="Button.token">
+      <Setter Property="BorderThickness" Value="0,0,0,2" />
       <Setter Property="FontFamily" Value="Consolas" />
       <Setter Property="FontWeight" Value="Normal" />
       <Setter Property="MinHeight" Value="28" />
@@ -73,8 +74,9 @@
       <Setter Property="Foreground" Value="#d6dfe8" />
     </Style>
     <Style Selector="Button.token.active">
-      <Setter Property="Background" Value="#20493e" />
-      <Setter Property="Foreground" Value="#95ffdb" />
+      <Setter Property="Background" Value="#1c342f" />
+      <Setter Property="Foreground" Value="{DynamicResource SelectedFieldInk}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SelectionRail}" />
     </Style>
     <Style Selector="TextBlock.heading">
       <Setter Property="FontWeight" Value="SemiBold" />
@@ -92,6 +94,12 @@
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="Background" Value="{DynamicResource InputFill}" />
     </Style>
+    <Style Selector="StackPanel.labeled">
+      <Setter Property="Spacing" Value="6"/>
+    </Style>
+    <Style Selector="StackPanel.settings StackPanel.labeled">
+      <Setter Property="Spacing" Value="4"/>
+    </Style>
     <Style Selector="StackPanel.settings TextBox, StackPanel.settings ComboBox">
       <Setter Property="Background" Value="#12161a" />
       <Setter Property="BorderBrush" Value="#393f48" />
@@ -101,13 +109,36 @@
       <Setter Property="Height" Value="1"/>
     </Style>
     <Style Selector="Button.layer">
-      <Setter Property="Padding" Value="10,9"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="MinHeight" Value="48"/>
     </Style>
     <Style Selector="Button.layer.active TextBlock.note">
       <Setter Property="Foreground" Value="#b0c9c2"/>
     </Style>
     <Style Selector="Button.layer.active">
-      <Setter Property="BorderBrush" Value="#29564a"/>
+      <Setter Property="Background" Value="#1b302e"/>
+    </Style>
+    <Style Selector="Border.selectionRail">
+      <Setter Property="Background" Value="{DynamicResource SelectionRail}"/>
+      <Setter Property="IsVisible" Value="False"/>
+    </Style>
+    <Style Selector="Button.layer.active Border.selectionRail, Border.fieldBox.active Border.selectionRail">
+      <Setter Property="IsVisible" Value="True"/>
+    </Style>
+    <Style Selector="Border.fieldBox">
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Border.fieldBox.active">
+      <Setter Property="Background" Value="{DynamicResource SelectedFieldFill}"/>
+    </Style>
+    <Style Selector="PathIcon.grip">
+      <Setter Property="Foreground" Value="#8490a6"/>
+    </Style>
+    <Style Selector="Border.fieldBox.active TextBlock.fieldLabel">
+      <Setter Property="Foreground" Value="{DynamicResource SelectedFieldInk}"/>
+    </Style>
+    <Style Selector="Border.fieldBox.active PathIcon.grip">
+      <Setter Property="Foreground" Value="{DynamicResource SelectedFieldInk}"/>
     </Style>
     <Style Selector="Path.glyph">
       <Setter Property="Stroke" Value="#c7cfd8"/>

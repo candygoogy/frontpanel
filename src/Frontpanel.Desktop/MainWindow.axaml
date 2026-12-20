@@ -90,7 +90,7 @@
                 <TextBlock Classes="heading" Text="Fields"/>
                 <TextBlock Grid.Column="1" Classes="note" x:Name="FieldCount"/>
               </Grid>
-              <StackPanel x:Name="Layers" Spacing="3"/>
+              <StackPanel x:Name="Layers" Spacing="2"/>
             </StackPanel>
           </ScrollViewer>
         </Border>
@@ -138,7 +138,7 @@
         <Border Grid.Column="2" Width="282" x:Name="Inspector" BorderBrush="{DynamicResource PanelLine}" BorderThickness="1,0,0,0">
           <ScrollViewer>
             <StackPanel>
-              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11" Margin="18,17">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="11" Margin="18,14">
                 <Border Background="#1e3833" Padding="9" CornerRadius="7" VerticalAlignment="Center">
                   <ContentControl x:Name="InspectorIcon"/>
                 </Border>
@@ -147,8 +147,8 @@
                   <TextBlock x:Name="ArgumentInfo" Classes="note" FontFamily="Consolas" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
               </Grid>
-              <Border BorderBrush="{DynamicResource PanelLine}" BorderThickness="0,1,0,0" Padding="18">
-                <StackPanel x:Name="Settings" Classes="settings" Spacing="12"/>
+              <Border BorderBrush="{DynamicResource PanelLine}" BorderThickness="0,1,0,0" Padding="18,14">
+                <StackPanel x:Name="Settings" Classes="settings" Spacing="10"/>
               </Border>
             </StackPanel>
           </ScrollViewer>

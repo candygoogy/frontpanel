@@ -7,6 +7,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Frontpanel.Core;
 
 namespace Frontpanel.Desktop;
@@ -39,21 +40,17 @@ internal sealed class FormPreview : StackPanel
     public event Action<string>? Moved;
     public event Action<string>? Error;
 
-    private readonly bool dark;
-
     public FormPreview(EditorSession session, bool preview, IBrush accent, bool dark)
     {
-        this.dark = dark;
         highlight = Brush.Parse(dark ? "#65c8aa" : "#3855e5");
         this.session = session;
         this.preview = preview;
-        Spacing = 3;
-        var body = new StackPanel { Margin = new Thickness(15, 13, 15, 16), Spacing = 3 };
+        var body = new StackPanel { Margin = new Thickness(14, 12), Spacing = 2 };
         Children.Add(body);
         var rows = session.Design.Rows;
         for (int i = 0; i < rows.Length; i++)
         {
-            var row = new Grid();
+            var row = new Grid { ColumnSpacing = 6, RowSpacing = 2 };
             foreach (var id in rows[i])
                 row.Children.Add(CreateBox(session.Design.Fields.Single(f => f.Id == id), accent));
             if (rows[i].Length == 2) pairs.Add(row);
@@ -68,8 +65,13 @@ internal sealed class FormPreview : StackPanel
         ArrangePairs(false);
         SizeChanged += (_, e) =>
         {
-            if ((e.NewSize.Width >= 600) != (e.PreviousSize.Width >= 600))
-                ArrangePairs(e.NewSize.Width >= 600);
+            if ((e.NewSize.Width >= 600) == (e.PreviousSize.Width >= 600)) return;
+            ArrangePairs(e.NewSize.Width >= 600);
+            if (!preview && pairs.Count > 0)
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (selected != null) boxes[selected].BringIntoView();
+                }, DispatcherPriority.Loaded);
         };
         AddHandler(KeyDownEvent, OnMoveKey, RoutingStrategies.Tunnel);
     }
@@ -90,7 +92,7 @@ internal sealed class FormPreview : StackPanel
         if (inputs.TryGetValue(id, out var input))
         {
             input.Focus();
-            input.BringIntoView();
+            boxes[id].BringIntoView();
         }
     }
 
@@ -98,18 +100,24 @@ internal sealed class FormPreview : StackPanel
     {
         selected = id;
         foreach (var (key, box) in boxes)
-        {
-            bool active = !preview && key == id;
-            box.Background = active ? Brush.Parse(dark ? "#203632" : "#f3f6ff") : Brushes.Transparent;
-            box.BorderBrush = active ? highlight : Brushes.Transparent;
-        }
+            box.Classes.Set("active", !preview && key == id);
+    }
+
+    internal static Grid WithSelectionRail(Control content)
+    {
+        var grid = new Grid();
+        grid.Children.Add(content);
+        grid.Children.Add(new Border { Classes = { "selectionRail" }, IsHitTestVisible = false,
+            HorizontalAlignment = HorizontalAlignment.Left, Width = 3, Margin = new Thickness(0, 5),
+            CornerRadius = new CornerRadius(2) });
+        return grid;
     }
 
     private Border CreateBox(Field field, IBrush accent)
     {
         var id = field.Id;
         var title = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-        title.Children.Add(new TextBlock { Text = field.Label, FontWeight = FontWeight.SemiBold,
+        title.Children.Add(new TextBlock { Text = field.Label, Classes = { "fieldLabel" }, FontWeight = FontWeight.SemiBold,
             TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
         if (!preview)
         {
@@ -117,7 +125,7 @@ internal sealed class FormPreview : StackPanel
             {
                 Background = Brushes.Transparent, Width = 24, Height = 22, Tag = "grip-" + id,
                 Cursor = new Cursor(StandardCursorType.SizeAll),
-                Child = new PathIcon { Width = 10, Height = 16, Foreground = Brush.Parse("#8490a6"),
+                Child = new PathIcon { Width = 10, Height = 16, Classes = { "grip" },
                     Data = Geometry.Parse("M0 0h3v3H0Z M6 0h3v3H6Z M0 6h3v3H0Z M6 6h3v3H6Z M0 12h3v3H0Z M6 12h3v3H6Z") }
             };
             ToolTip.SetTip(grip, "Drag to move or pair. Alt+Up/Down moves, Alt+Left/Right splits or pairs.");
@@ -125,13 +133,13 @@ internal sealed class FormPreview : StackPanel
             title.Children.Add(grip);
             WireDrag(grip, id);
         }
-        var content = new StackPanel { Spacing = 6 };
+        var content = new StackPanel { Spacing = 5, Margin = new Thickness(11, 7) };
         content.Children.Add(title);
         content.Children.Add(CreateInput(field, accent));
         AutomationProperties.SetName(inputs[id], field.Label);
         var box = new Border
         {
-            Child = content, Tag = id, Padding = new Thickness(13, 9, 13, 12),
+            Child = preview ? content : WithSelectionRail(content), Tag = id, Classes = { "fieldBox" },
             BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8)
         };
         void Select()

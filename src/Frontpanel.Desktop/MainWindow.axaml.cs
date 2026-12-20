@@ -216,7 +216,7 @@ public sealed partial class MainWindow : Window
             var label = new TextBlock { Text = field.Label, FontWeight = FontWeight.Medium, TextTrimming = TextTrimming.CharacterEllipsis };
             var key = new TextBlock { Text = index < 0 ? "Unused" : Flag(index), FontFamily = "Consolas", FontSize = 13,
                 VerticalAlignment = VerticalAlignment.Center, MaxWidth = 72, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(6, 0, 0, 0) };
-            var content = new Grid { ColumnDefinitions = new ColumnDefinitions("24,*") };
+            var content = new Grid { ColumnDefinitions = new ColumnDefinitions("24,*"), Margin = new Thickness(9, 4) };
             content.Children.Add(FieldIcon(field.Kind));
             var type = Labels[Array.IndexOf(Kinds, field.Kind)];
             key.Classes.Add("note");
@@ -226,7 +226,8 @@ public sealed partial class MainWindow : Window
             var caption = FormPreview.WithSide(details, key);
             Grid.SetColumn(caption, 1);
             content.Children.Add(caption);
-            var layer = new Button { Content = content, Tag = index, Classes = { "flat", "layer" },
+            var layer = new Button { Content = FormPreview.WithSelectionRail(content), Tag = index, Classes = { "flat", "layer" },
+                VerticalContentAlignment = VerticalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalAlignment = HorizontalAlignment.Stretch };
             ToolTip.SetTip(layer, field.Label);
             Avalonia.Automation.AutomationProperties.SetName(layer, $"{field.Label}, {type}, {key.Text}");
@@ -505,7 +506,7 @@ public sealed partial class MainWindow : Window
 
     private static StackPanel Labeled(string title, Control input)
     {
-        var panel = new StackPanel { Spacing = 6 };
+        var panel = new StackPanel { Classes = { "labeled" } };
         Avalonia.Automation.AutomationProperties.SetName(input, title);
         panel.Children.Add(Note(title));
         panel.Children.Add(input);
