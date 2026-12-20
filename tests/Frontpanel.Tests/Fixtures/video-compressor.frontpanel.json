@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "name": "Video Compressor",
+  "icon": "video",
+  "theme": "system",
+  "tool": "ffmpeg",
+  "arguments": [
+    "-i", { "field": "input" },
+    "-c:v", { "field": "codec" },
+    "-crf", { "field": "quality" },
+    "-preset", { "field": "speed" },
+    { "field": "output" }
+  ],
+  "fields": [
+    { "id": "input", "kind": "openFile", "label": "Video" },
+    { "id": "codec", "kind": "choice", "label": "Codec",
+      "options": ["libx264", "libx265"], "default": "libx264" },
+    { "id": "quality", "kind": "integer", "label": "Quality (CRF)",
+      "min": 0, "max": 51, "default": 23 },
+    { "id": "speed", "kind": "choice", "label": "Encoding speed",
+      "options": ["fast", "medium", "slow"], "default": "medium" },
+    { "id": "output", "kind": "saveFile", "label": "Save as" }
+  ],
+  "rows": [["input"], ["codec", "speed"], ["quality"], ["output"]]
+}

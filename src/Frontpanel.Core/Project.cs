@@ -1,0 +1,24 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Frontpanel.Core;
+
+public sealed record Project(int Version, string Name, string Icon, string Theme, string Tool,
+    Argument[] Arguments, Field[] Fields, string[][] Rows);
+
+public abstract record Argument
+{
+    public sealed record Literal(string Value) : Argument;
+    public sealed record Reference(string Field) : Argument;
+    public sealed record Conditional(string When, string[] Tokens) : Argument;
+}
+
+public sealed record Field(string Id, string Kind, string Label, int? Min = null, int? Max = null,
+    string[]? Options = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] JsonElement Default = default);
+
+public sealed class ProjectValidationException(string location, string message, Exception? inner = null)
+    : FormatException($"{location}: {message}", inner)
+{
+    public string Location { get; } = location;
+}
